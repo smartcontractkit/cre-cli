@@ -1,6 +1,7 @@
 package graphqlclient
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -22,10 +23,12 @@ import (
 const bufferSeconds = 60
 
 type Client struct {
-	client *graphql.Client
-	creds  *credentials.Credentials
-	log    *zerolog.Logger
-	auth   *auth.OAuthService
+	client     *graphql.Client
+	endpoint   string
+	httpClient *http.Client
+	creds      *credentials.Credentials
+	log        *zerolog.Logger
+	auth       *auth.OAuthService
 }
 
 func New(creds *credentials.Credentials, environmentSet *environments.EnvironmentSet, l *zerolog.Logger) *Client {
@@ -38,33 +41,26 @@ func New(creds *credentials.Credentials, environmentSet *environments.Environmen
 	}
 
 	return &Client{
-		client: gqlClient,
-		creds:  creds,
-		log:    l,
-		auth:   auth.NewOAuthService(environmentSet),
+		client:     gqlClient,
+		endpoint:   environmentSet.GraphQLURL,
+		httpClient: httpClient,
+		creds:      creds,
+		log:        l,
+		auth:       auth.NewOAuthService(environmentSet),
 	}
 }
 
 func (c *Client) Execute(ctx context.Context, req *graphql.Request, resp any) error {
-	if c.creds == nil {
-		return fmt.Errorf("credentials not provided")
-	}
-	req.Header.Set("User-Agent", "cre-cli")
-	if err := c.RefreshTokenIfNeeded(ctx); err != nil {
+	headers, err := c.prepare(ctx)
+	if err != nil {
 		return err
 	}
-
-	switch c.creds.AuthType {
-	case credentials.AuthTypeApiKey:
-		if c.creds.APIKey != "" {
-			req.Header.Set("Authorization", "Apikey "+c.creds.APIKey)
-		}
-	default:
-		if c.creds.Tokens != nil && c.creds.Tokens.AccessToken != "" {
-			req.Header.Set("Authorization", "Bearer "+c.creds.Tokens.AccessToken)
+	for key, values := range headers {
+		for _, value := range values {
+			req.Header.Set(key, value)
 		}
 	}
-	err := c.client.Run(ctx, req, resp)
+	err = c.client.Run(ctx, req, resp)
 	if err != nil {
 		var statusErr *HTTPStatusError
 		if errors.As(err, &statusErr) {
@@ -76,6 +72,88 @@ func (c *Client) Execute(ctx context.Context, req *graphql.Request, resp any) er
 		return err
 	}
 	return nil
+}
+
+// ExecuteAll runs a GraphQL query and returns every GraphQL error. Callers use it when
+// a partial response must distinguish which parts failed; machinebox/graphql keeps only
+// the first error. The response data is decoded even when errors are present. A
+// transport or HTTP status error is returned as err.
+func (c *Client) ExecuteAll(ctx context.Context, query string, variables map[string]any, resp any) ([]error, error) {
+	headers, err := c.prepare(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	payload, err := json.Marshal(struct {
+		Query     string         `json:"query"`
+		Variables map[string]any `json:"variables,omitempty"`
+	}{Query: query, Variables: variables})
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.endpoint, bytes.NewReader(payload))
+	if err != nil {
+		return nil, err
+	}
+	for key, values := range headers {
+		for _, value := range values {
+			req.Header.Set(key, value)
+		}
+	}
+	req.Header.Set("Content-Type", "application/json; charset=utf-8")
+	req.Header.Set("Accept", "application/json; charset=utf-8")
+
+	c.log.Debug().Str("client", "GraphQL").Str("query", query).Msg("GraphQL query")
+	res, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+
+	var envelope struct {
+		Data   json.RawMessage `json:"data"`
+		Errors []struct {
+			Message string `json:"message"`
+		} `json:"errors"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&envelope); err != nil {
+		return nil, err
+	}
+	if resp != nil && len(envelope.Data) > 0 && string(envelope.Data) != "null" {
+		if err := json.Unmarshal(envelope.Data, resp); err != nil {
+			return nil, err
+		}
+	}
+
+	errs := make([]error, 0, len(envelope.Errors))
+	for _, gqlErr := range envelope.Errors {
+		errs = append(errs, errors.New("cre api error: "+gqlErr.Message))
+	}
+	return errs, nil
+}
+
+func (c *Client) prepare(ctx context.Context) (http.Header, error) {
+	if c.creds == nil {
+		return nil, fmt.Errorf("credentials not provided")
+	}
+	if err := c.RefreshTokenIfNeeded(ctx); err != nil {
+		return nil, err
+	}
+
+	headers := http.Header{}
+	headers.Set("User-Agent", "cre-cli")
+	switch c.creds.AuthType {
+	case credentials.AuthTypeApiKey:
+		if c.creds.APIKey != "" {
+			headers.Set("Authorization", "Apikey "+c.creds.APIKey)
+		}
+	default:
+		if c.creds.Tokens != nil && c.creds.Tokens.AccessToken != "" {
+			headers.Set("Authorization", "Bearer "+c.creds.Tokens.AccessToken)
+		}
+	}
+	return headers, nil
 }
 
 func (c *Client) refreshTokens(ctx context.Context) error {

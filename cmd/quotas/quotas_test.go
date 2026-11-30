@@ -28,6 +28,7 @@ const (
 
 type fakeExecutor struct {
 	data  string
+	errs  []error
 	err   error
 	calls int
 }
@@ -40,6 +41,22 @@ func (f *fakeExecutor) Execute(_ context.Context, _ *graphql.Request, resp any) 
 		}
 	}
 	return f.err
+}
+
+func (f *fakeExecutor) ExecuteAll(_ context.Context, _ string, _ map[string]any, resp any) ([]error, error) {
+	f.calls++
+	if f.data != "" {
+		if err := json.Unmarshal([]byte(f.data), resp); err != nil {
+			return nil, err
+		}
+	}
+	if len(f.errs) > 0 {
+		return f.errs, nil
+	}
+	if f.err != nil {
+		return []error{f.err}, nil
+	}
+	return nil, nil
 }
 
 func strPtr(s string) *string { return &s }
@@ -80,26 +97,26 @@ const fullData = `{"getRegistryQuotas": {
   ]
 }}`
 
-func run(t *testing.T, exec *fakeExecutor, view quotas.View, opts quotas.Options, format string) (string, string, error) {
+func run(t *testing.T, exec *fakeExecutor, view quotas.View, opts quotas.Options, format string) (stdout, stderr string, err error) {
 	t.Helper()
 	return runWith(t, exec, tenantContext(), view, opts, format)
 }
 
-func runWith(t *testing.T, exec *fakeExecutor, ctx *tenantctx.EnvironmentContext, view quotas.View, opts quotas.Options, format string) (string, string, error) {
+func runWith(t *testing.T, exec *fakeExecutor, ctx *tenantctx.EnvironmentContext, view quotas.View, opts quotas.Options, format string) (stdout, stderr string, err error) {
 	t.Helper()
 	oldOut, oldErr := os.Stdout, os.Stderr
 	outR, outW, _ := os.Pipe()
 	errR, errW, _ := os.Pipe()
 	os.Stdout, os.Stderr = outW, errW
 
-	err := quotas.NewHandler(exec, ctx, "org-1").Execute(context.Background(), view, opts, format)
+	err = quotas.NewHandler(exec, ctx, "org-1").Execute(context.Background(), view, opts, format)
 
 	outW.Close()
 	errW.Close()
 	os.Stdout, os.Stderr = oldOut, oldErr
-	stdout, _ := io.ReadAll(outR)
-	stderr, _ := io.ReadAll(errR)
-	return string(stdout), string(stderr), err
+	outBytes, _ := io.ReadAll(outR)
+	errBytes, _ := io.ReadAll(errR)
+	return string(outBytes), string(errBytes), err
 }
 
 func TestQuotas_Summary(t *testing.T) {
@@ -267,7 +284,13 @@ func TestQuotas_PartialResult(t *testing.T) {
 	  ],
 	  "ownerLimits": []
 	}}`
-	exec := &fakeExecutor{data: data, err: errors.New("cre api error: quota PerOwner.OnchainRegistry.WorkflowLimit is not available")}
+	exec := &fakeExecutor{
+		data: data,
+		errs: []error{
+			errors.New("cre api error: quota PerOwner.OnchainRegistry.WorkflowLimit is not available"),
+			errors.New("cre api error: quota PerOrg.OnchainRegistry.LinkedKeyLimit is not available"),
+		},
+	}
 
 	t.Run("text", func(t *testing.T) {
 		stdout, stderr, err := run(t, exec, quotas.ViewSummary, quotas.Options{}, "")
@@ -292,7 +315,50 @@ func TestQuotas_PartialResult(t *testing.T) {
 		require.Len(t, report.Quotas, 1)
 		assert.Equal(t, string(quota.KeyPrivateWorkflow), report.Quotas[0].Key)
 		assert.Contains(t, report.Warnings[0], "PerOwner.OnchainRegistry.WorkflowLimit")
+		assert.Contains(t, report.Warnings[0], "PerOrg.OnchainRegistry.LinkedKeyLimit")
 	})
+}
+
+func TestQuotas_JSONRegistryFilter(t *testing.T) {
+	stdout, _, err := run(t, &fakeExecutor{data: fullData}, quotas.ViewRegistry, quotas.Options{RegistryID: "private"}, workflowresolve.OutputFormatJSON)
+	require.NoError(t, err)
+
+	var report struct {
+		Quotas []struct {
+			Key string `json:"key"`
+		} `json:"quotas"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(stdout), &report))
+	require.Len(t, report.Quotas, 2)
+	for _, row := range report.Quotas {
+		assert.Equal(t, string(quota.KeyPrivateWorkflow), row.Key)
+	}
+
+	stdout, _, err = run(t, &fakeExecutor{data: fullData}, quotas.ViewRegistry, quotas.Options{RegistryID: "onchain:ethereum-mainnet"}, workflowresolve.OutputFormatJSON)
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal([]byte(stdout), &report))
+	require.Len(t, report.Quotas, 1)
+	assert.Equal(t, string(quota.KeyOnchainWorkflow), report.Quotas[0].Key)
+}
+
+func TestQuotas_JSONOwnerFilter(t *testing.T) {
+	stdout, _, err := run(t, &fakeExecutor{data: fullData}, quotas.ViewOwners, quotas.Options{Owner: ownerAddress}, workflowresolve.OutputFormatJSON)
+	require.NoError(t, err)
+
+	var report struct {
+		Quotas []struct {
+			Key     string `json:"key"`
+			Subject struct {
+				Type string `json:"type"`
+				ID   string `json:"id"`
+			} `json:"subject"`
+		} `json:"quotas"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(stdout), &report))
+	require.Len(t, report.Quotas, 1)
+	assert.Equal(t, string(quota.KeyOnchainWorkflow), report.Quotas[0].Key)
+	assert.Equal(t, "WORKFLOW_OWNER", report.Quotas[0].Subject.Type)
+	assert.Equal(t, ownerAddress, report.Quotas[0].Subject.ID)
 }
 
 func TestQuotas_StaleContext(t *testing.T) {
@@ -315,12 +381,27 @@ func TestQuotas_StaleContext(t *testing.T) {
 	  ],
 	  "ownerLimits": []
 	}}`
-	stdout, _, err := runWith(t, &fakeExecutor{data: data}, ctx, quotas.ViewSummary, quotas.Options{}, "")
+	stdout, stderr, err := runWith(t, &fakeExecutor{data: data}, ctx, quotas.ViewSummary, quotas.Options{}, "")
 	require.NoError(t, err)
 
 	assert.Contains(t, stdout, "ethereum-testnet-sepolia (0x3333...3333)")
 	assert.Contains(t, stdout, "Run `cre login` to refresh it")
 	assert.NotContains(t, stdout, "Private (Chainlink-hosted)")
+	assert.NotContains(t, stderr, "Linked-owner quota unavailable", "the linked-owner quota is absent, not unreadable")
+}
+
+func TestQuotas_OwnersUnavailableWithFilter(t *testing.T) {
+	data := `{"getRegistryQuotas": {"registryLimits": [], "ownerLimits": []}}`
+	exec := &fakeExecutor{
+		data: data,
+		errs: []error{errors.New("cre api error: quota PerOwner.OnchainRegistry.WorkflowLimit is not available")},
+	}
+
+	_, stderr, err := run(t, exec, quotas.ViewOwners, quotas.Options{Owner: ownerAddress}, "")
+	require.NoError(t, err)
+
+	assert.Contains(t, stderr, "On-chain workflow quota unavailable")
+	assert.NotContains(t, stderr, "No quotas found for workflow owner")
 }
 
 func TestQuotas_Empty(t *testing.T) {

@@ -17,11 +17,11 @@ type Report struct {
 	Warnings       []string    `json:"warnings,omitempty"`
 }
 
-func writeReport(snapshot quota.Snapshot, orgID string, warnings []string) error {
+func writeReport(rows []quota.Row, orgID string, warnings []string) error {
 	report := Report{
 		OrganizationID: orgID,
 		GeneratedAt:    time.Now().UTC().Format(time.RFC3339),
-		Quotas:         snapshot.Rows,
+		Quotas:         rows,
 		Warnings:       warnings,
 	}
 	data, err := json.MarshalIndent(report, "", "  ")

@@ -48,6 +48,53 @@ const fullData = `{"getRegistryQuotas": {
   ]
 }}`
 
+type multiFakeExecutor struct {
+	data string
+	errs []error
+	err  error
+}
+
+func (f *multiFakeExecutor) Execute(_ context.Context, _ *graphql.Request, _ any) error {
+	return errors.New("Execute must not be called when the client implements MultiExecutor")
+}
+
+func (f *multiFakeExecutor) ExecuteAll(_ context.Context, _ string, _ map[string]any, resp any) ([]error, error) {
+	if f.data != "" {
+		if err := json.Unmarshal([]byte(f.data), resp); err != nil {
+			return nil, err
+		}
+	}
+	return f.errs, f.err
+}
+
+func TestFetch_AllFailedQuotas(t *testing.T) {
+	data := `{"getRegistryQuotas": {
+	  "registryLimits": [{"quotaKey": "PerOrg.PrivateRegistry.WorkflowLimit",
+	    "dimensions": [{"key": "registry", "value": "private"}, {"key": "donFamily", "value": "zone-a"}],
+	    "currentValue": "1", "totalLimit": "3"}],
+	  "ownerLimits": []
+	}}`
+	exec := &multiFakeExecutor{
+		data: data,
+		errs: []error{
+			errors.New("cre api error: quota PerOwner.OnchainRegistry.WorkflowLimit is not available"),
+			errors.New("cre api error: quota PerOrg.OnchainRegistry.LinkedKeyLimit is not available"),
+		},
+	}
+
+	quotas, err := registryquotaclient.Fetch(context.Background(), exec)
+
+	var partial *registryquotaclient.PartialError
+	require.ErrorAs(t, err, &partial)
+	require.Len(t, partial.Errs, 2)
+	require.NotNil(t, quotas)
+	assert.Len(t, quotas.RegistryLimits, 1)
+	assert.ElementsMatch(t, []string{
+		registryquotaclient.QuotaKeyOnchainWorkflowLimit,
+		registryquotaclient.QuotaKeyLinkedOwnersLimit,
+	}, registryquotaclient.FailedQuotaKeys(err))
+}
+
 func TestFetch_Success(t *testing.T) {
 	q, err := registryquotaclient.Fetch(context.Background(), &fakeExecutor{data: fullData})
 	require.NoError(t, err)

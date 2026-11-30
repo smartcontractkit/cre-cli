@@ -34,6 +34,8 @@ func Build(orgID string, limits *registryquotaclient.Quotas, registries []*tenan
 			Usage:      newUsage(linked.CurrentValue, linked.TotalLimit),
 			State:      state,
 		})
+	} else if failed[KeyLinkedOwners] {
+		snapshot.Organization.LinkedKeysUnavailable = true
 	}
 
 	families, privateRows := privateQuotas(orgID, limits.RegistryLimits)
@@ -152,7 +154,14 @@ func privateView(registries []*tenantctx.Registry, families []DonFamily, failed 
 type onchainGroup struct {
 	registry string
 	address  string
-	owners   map[string][]DonFamily
+	owners   map[string]*ownerQuotas
+}
+
+// ownerQuotas keeps the first address casing the API returned for an owner. Owners are
+// keyed case-insensitively so the same address cannot appear twice.
+type ownerQuotas struct {
+	address  string
+	families []DonFamily
 }
 
 func onchainGroups(limits []registryquotaclient.ServiceUsageLimit) []*onchainGroup {
@@ -170,12 +179,18 @@ func onchainGroups(limits []registryquotaclient.ServiceUsageLimit) []*onchainGro
 		}
 		group, ok := index[key]
 		if !ok {
-			group = &onchainGroup{registry: registry, address: address, owners: map[string][]DonFamily{}}
+			group = &onchainGroup{registry: registry, address: address, owners: map[string]*ownerQuotas{}}
 			index[key] = group
 			groups = append(groups, group)
 		}
 		owner := limit.Dimension(DimensionOwner)
-		group.owners[owner] = append(group.owners[owner], donFamily(limit))
+		ownerKey := strings.ToLower(owner)
+		entry, ok := group.owners[ownerKey]
+		if !ok {
+			entry = &ownerQuotas{address: owner}
+			group.owners[ownerKey] = entry
+		}
+		entry.families = append(entry.families, donFamily(limit))
 	}
 	sort.SliceStable(groups, func(i, j int) bool {
 		if groups[i].registry != groups[j].registry {
@@ -272,12 +287,14 @@ func donFamily(limit registryquotaclient.ServiceUsageLimit) DonFamily {
 
 func (g *onchainGroup) ownerList() []Owner {
 	owners := make([]Owner, 0, len(g.owners))
-	for address, families := range g.owners {
-		sorted := append([]DonFamily(nil), families...)
+	for _, entry := range g.owners {
+		sorted := append([]DonFamily(nil), entry.families...)
 		sortFamilies(sorted)
-		owners = append(owners, Owner{Address: address, Families: sorted})
+		owners = append(owners, Owner{Address: entry.address, Families: sorted})
 	}
-	sort.Slice(owners, func(i, j int) bool { return owners[i].Address < owners[j].Address })
+	sort.Slice(owners, func(i, j int) bool {
+		return strings.ToLower(owners[i].Address) < strings.ToLower(owners[j].Address)
+	})
 	return owners
 }
 
@@ -294,9 +311,9 @@ func onchainID(group *onchainGroup) string {
 
 func onchainLabel(group *onchainGroup) string {
 	if group.registry != "" {
-		return group.registry + " (" + abbreviate(group.address) + ")"
+		return group.registry + " (" + Abbreviate(group.address) + ")"
 	}
-	return abbreviate(group.address)
+	return Abbreviate(group.address)
 }
 
 func matchOnchain(groups []*onchainGroup, reg *tenantctx.Registry) int {
@@ -325,7 +342,7 @@ func newUsage(current *registryquotaclient.Amount, limit registryquotaclient.Amo
 	return &Usage{
 		Current:     *current,
 		Utilization: utilization(*current, limit),
-		Method:      "EXACT_COUNT",
+		Method:      UsageMethodExactCount,
 	}
 }
 
@@ -341,10 +358,11 @@ func utilization(current, limit registryquotaclient.Amount) *float64 {
 func nearLimit(current, limit registryquotaclient.Amount) bool {
 	five := decimal.NewFromInt(5)
 	four := decimal.NewFromInt(4)
-	return current.Decimal.Mul(five).Cmp(limit.Decimal.Mul(four)) >= 0
+	return current.Mul(five).Cmp(limit.Mul(four)) >= 0
 }
 
-func abbreviate(addr string) string {
+// Abbreviate shortens an address for display.
+func Abbreviate(addr string) string {
 	if len(addr) <= 10 {
 		return addr
 	}

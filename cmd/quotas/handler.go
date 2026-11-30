@@ -72,10 +72,76 @@ func (h *Handler) Execute(ctx context.Context, view View, opts Options, format s
 	}
 
 	if format == workflowresolve.OutputFormatJSON {
-		return writeReport(snapshot, h.orgID, warnings)
+		return writeReport(rowsForView(snapshot, view, opts, h.tenantContext.Registries), h.orgID, warnings)
 	}
 	render(snapshot, view, opts, warnings)
 	return nil
+}
+
+func rowsForView(snapshot quota.Snapshot, view View, opts Options, registries []*tenantctx.Registry) []quota.Row {
+	switch view {
+	case ViewOrg:
+		return filterRows(snapshot.Rows, func(row quota.Row) bool {
+			return row.Key == quota.KeyLinkedOwners
+		})
+	case ViewRegistry:
+		return registryRows(snapshot.Rows, opts.RegistryID, registries)
+	case ViewOwners:
+		return ownerRows(snapshot.Rows, opts.Owner)
+	default:
+		return snapshot.Rows
+	}
+}
+
+func registryRows(rows []quota.Row, registryID string, registries []*tenantctx.Registry) []quota.Row {
+	if registryID == "" {
+		return filterRows(rows, func(row quota.Row) bool {
+			return row.Key == quota.KeyPrivateWorkflow || row.Key == quota.KeyOnchainWorkflow
+		})
+	}
+	if registryID == "private" {
+		return filterRows(rows, func(row quota.Row) bool {
+			return row.Key == quota.KeyPrivateWorkflow
+		})
+	}
+
+	registry := findRegistry(registries, registryID)
+	if registry == nil {
+		return []quota.Row{}
+	}
+	chainName := strings.TrimPrefix(registry.ID, "onchain:")
+	address := ""
+	if registry.Address != nil {
+		address = *registry.Address
+	}
+	return filterRows(rows, func(row quota.Row) bool {
+		if row.Key != quota.KeyOnchainWorkflow {
+			return false
+		}
+		if row.Dimension(quota.DimensionRegistry) == chainName {
+			return true
+		}
+		return address != "" && strings.EqualFold(row.Dimension(quota.DimensionRegistryAddress), address)
+	})
+}
+
+func ownerRows(rows []quota.Row, owner string) []quota.Row {
+	return filterRows(rows, func(row quota.Row) bool {
+		if row.Subject.Type != quota.SubjectWorkflowOwner {
+			return false
+		}
+		return owner == "" || strings.EqualFold(row.Subject.ID, owner)
+	})
+}
+
+func filterRows(rows []quota.Row, keep func(quota.Row) bool) []quota.Row {
+	filtered := make([]quota.Row, 0, len(rows))
+	for _, row := range rows {
+		if keep(row) {
+			filtered = append(filtered, row)
+		}
+	}
+	return filtered
 }
 
 func findRegistry(registries []*tenantctx.Registry, id string) *tenantctx.Registry {

@@ -56,6 +56,13 @@ type Executor interface {
 	Execute(ctx context.Context, req *graphql.Request, resp any) error
 }
 
+// MultiExecutor runs a GraphQL query and returns every GraphQL error. When a client
+// implements it, Fetch uses it so a partial response names every failed quota, not just
+// the first one.
+type MultiExecutor interface {
+	ExecuteAll(ctx context.Context, query string, variables map[string]any, resp any) ([]error, error)
+}
+
 // Quotas is the getRegistryQuotas result. A quota that could not be read is left out of
 // its list; a *PartialError names at least one such quota.
 type Quotas struct {
@@ -110,7 +117,7 @@ func (a *Amount) UnmarshalJSON(raw []byte) error {
 
 // MarshalJSON writes the amount as a JSON number.
 func (a Amount) MarshalJSON() ([]byte, error) {
-	return []byte(a.Decimal.String()), nil
+	return []byte(a.String()), nil
 }
 
 // Sub returns a-b.
@@ -131,11 +138,11 @@ func (a Amount) IsZero() bool {
 // PartialError is returned together with the quotas when the API returned data but
 // could not read at least one quota. Unreadable quotas are missing from the lists.
 type PartialError struct {
-	Err error
+	Errs []error
 }
 
-func (e *PartialError) Error() string { return e.Err.Error() }
-func (e *PartialError) Unwrap() error { return e.Err }
+func (e *PartialError) Error() string   { return joinErrors(e.Errs) }
+func (e *PartialError) Unwrap() []error { return e.Errs }
 
 // FailedQuotaKeys returns the quotas named in a partial error. The GraphQL client keeps
 // only the error message, and every quota error names its quota key.
@@ -166,25 +173,65 @@ func Fetch(ctx context.Context, client Executor) (*Quotas, error) {
 	var resp struct {
 		GetRegistryQuotas *Quotas `json:"getRegistryQuotas"`
 	}
+
+	if multi, ok := client.(MultiExecutor); ok {
+		errs, err := multi.ExecuteAll(ctx, query, nil, &resp)
+		if err != nil {
+			return nil, classify(err)
+		}
+		return result(resp.GetRegistryQuotas, errs)
+	}
+
 	err := client.Execute(ctx, graphql.NewRequest(query), &resp)
 	if err == nil {
-		if resp.GetRegistryQuotas == nil {
-			return nil, errors.New("CRE API returned no registry quotas")
-		}
-		return resp.GetRegistryQuotas, nil
+		return result(resp.GetRegistryQuotas, nil)
 	}
 
 	// The GraphQL client still decodes data when the response also carries errors.
 	if resp.GetRegistryQuotas != nil {
-		return resp.GetRegistryQuotas, &PartialError{Err: err}
+		return resp.GetRegistryQuotas, &PartialError{Errs: []error{err}}
 	}
 	return nil, classify(err)
 }
 
-func classify(err error) error {
-	msg := err.Error()
-	if strings.Contains(msg, "platform:limits:read") || strings.Contains(msg, "platform:owner_address:read") {
-		return fmt.Errorf("%w: %w", ErrPermissionDenied, err)
+func result(quotas *Quotas, errs []error) (*Quotas, error) {
+	if len(errs) == 0 {
+		if quotas == nil {
+			return nil, errors.New("CRE API returned no registry quotas")
+		}
+		return quotas, nil
 	}
-	return fmt.Errorf("fetch registry quotas: %w", err)
+	if quotas != nil {
+		return quotas, &PartialError{Errs: errs}
+	}
+	return nil, classifyErrors(errs)
+}
+
+func classify(err error) error {
+	return classifyErrors([]error{err})
+}
+
+func classifyErrors(errs []error) error {
+	if len(errs) == 1 {
+		err := errs[0]
+		msg := err.Error()
+		if strings.Contains(msg, "platform:limits:read") || strings.Contains(msg, "platform:owner_address:read") {
+			return fmt.Errorf("%w: %w", ErrPermissionDenied, err)
+		}
+		return fmt.Errorf("fetch registry quotas: %w", err)
+	}
+
+	msg := joinErrors(errs)
+	if strings.Contains(msg, "platform:limits:read") || strings.Contains(msg, "platform:owner_address:read") {
+		return fmt.Errorf("%w: %s", ErrPermissionDenied, msg)
+	}
+	return fmt.Errorf("fetch registry quotas: %s", msg)
+}
+
+func joinErrors(errs []error) string {
+	messages := make([]string, len(errs))
+	for i, err := range errs {
+		messages[i] = err.Error()
+	}
+	return strings.Join(messages, "; ")
 }

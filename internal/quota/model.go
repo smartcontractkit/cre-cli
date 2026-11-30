@@ -63,6 +63,10 @@ type Usage struct {
 	Method      string                     `json:"method"`
 }
 
+// UsageMethodExactCount is the measurement method for the allocation quotas the API
+// returns today. The API does not report a method, so this is the only value used.
+const UsageMethodExactCount = "EXACT_COUNT"
+
 // State summarizes a row for display.
 type State string
 
@@ -85,6 +89,16 @@ type Row struct {
 	State      State       `json:"state"`
 }
 
+// Dimension returns the value of a dimension, or "" when it is not set.
+func (r Row) Dimension(name string) string {
+	for _, d := range r.Dimensions {
+		if d.Name == name {
+			return d.Value
+		}
+	}
+	return ""
+}
+
 // Snapshot is everything the CLI could read, in both row and grouped form.
 type Snapshot struct {
 	Rows         []Row
@@ -95,8 +109,12 @@ type Snapshot struct {
 
 // Organization holds organization-level quotas.
 type Organization struct {
-	// LinkedKeys is nil when the quota could not be read.
+	// LinkedKeys is nil when the quota is absent or could not be read.
 	LinkedKeys *UsageLimit
+	// LinkedKeysUnavailable is true when the API reported that the linked-owner
+	// quota could not be read, as opposed to the organization having no on-chain
+	// registry.
+	LinkedKeysUnavailable bool
 }
 
 // UsageLimit is a quota with usage and a limit.

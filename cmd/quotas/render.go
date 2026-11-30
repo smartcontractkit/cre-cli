@@ -37,7 +37,7 @@ func printSummary(snapshot quota.Snapshot) {
 	ui.Bold("Service quotas for your organization")
 	ui.Line()
 
-	if snapshot.Organization.LinkedKeys != nil || len(snapshot.Onchain) > 0 {
+	if snapshot.Organization.LinkedKeys != nil || snapshot.Organization.LinkedKeysUnavailable {
 		ui.Bold("Organization")
 		if snapshot.Organization.LinkedKeys == nil {
 			ui.Warning("Linked-owner quota unavailable")
@@ -92,7 +92,7 @@ func printSummaryOwners(registry *quota.OnchainRegistry, indent string) {
 		return
 	}
 	for _, owner := range registry.Owners {
-		ui.Print(indent + abbreviate(owner.Address))
+		ui.Print(indent + quota.Abbreviate(owner.Address))
 		if len(owner.Families) == 0 {
 			ui.Dim(indent + "  No DON families available to this owner")
 			continue
@@ -140,23 +140,16 @@ func summaryRegistryName(registry *quota.OnchainRegistry) string {
 	return registryName(registry)
 }
 
-func abbreviate(addr string) string {
-	if len(addr) <= 10 {
-		return addr
-	}
-	return addr[:6] + "..." + addr[len(addr)-4:]
-}
-
 func printOrg(snapshot quota.Snapshot) {
 	ui.Line()
 	ui.Bold("Organization quotas")
 	ui.Line()
 
 	if snapshot.Organization.LinkedKeys == nil {
-		if len(snapshot.Onchain) == 0 {
-			ui.Warning("No organization quotas found for this environment")
-		} else {
+		if snapshot.Organization.LinkedKeysUnavailable {
 			ui.Warning("Linked-owner quota unavailable")
+		} else {
+			ui.Warning("No organization quotas found for this environment")
 		}
 		ui.Line()
 		return
@@ -243,11 +236,10 @@ func printOwnerQuotas(snapshot quota.Snapshot, ownerFilter string) {
 	ui.Line()
 
 	shown := false
+	unavailable := false
 	for _, registry := range snapshot.Onchain {
 		if registry.Owners == nil {
-			if ownerFilter == "" {
-				ui.Warning("On-chain workflow quota unavailable")
-			}
+			unavailable = true
 			continue
 		}
 		for _, owner := range registry.Owners {
@@ -266,9 +258,12 @@ func printOwnerQuotas(snapshot quota.Snapshot, ownerFilter string) {
 	}
 
 	if !shown {
-		if ownerFilter != "" {
+		switch {
+		case unavailable:
+			ui.Warning("On-chain workflow quota unavailable")
+		case ownerFilter != "":
 			ui.Warning(fmt.Sprintf("No quotas found for workflow owner %q", ownerFilter))
-		} else {
+		default:
 			ui.Warning("No workflow owner quotas found for this environment")
 		}
 	}

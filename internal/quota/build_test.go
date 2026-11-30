@@ -2,6 +2,7 @@ package quota_test
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -164,11 +165,44 @@ func TestBuild_UnreadableQuotas(t *testing.T) {
 	snapshot := quota.Build("org-1", &registryquotaclient.Quotas{}, registries(), failed)
 
 	assert.Nil(t, snapshot.Organization.LinkedKeys)
+	assert.True(t, snapshot.Organization.LinkedKeysUnavailable)
 	require.NotNil(t, snapshot.Private)
 	assert.Nil(t, snapshot.Private.Families)
 	require.Len(t, snapshot.Onchain, 1)
 	assert.Nil(t, snapshot.Onchain[0].Owners)
 	assert.Empty(t, snapshot.Rows)
+}
+
+func TestBuild_AbsentLinkedKeys(t *testing.T) {
+	snapshot := quota.Build("org-1", &registryquotaclient.Quotas{}, registries(), nil)
+
+	assert.Nil(t, snapshot.Organization.LinkedKeys)
+	assert.False(t, snapshot.Organization.LinkedKeysUnavailable, "an absent quota is not an unreadable one")
+}
+
+func TestBuild_OwnerAddressCaseInsensitive(t *testing.T) {
+	limits := &registryquotaclient.Quotas{
+		RegistryLimits: []registryquotaclient.ServiceUsageLimit{
+			usageLimit(t, string(quota.KeyOnchainWorkflow), "1", "3", dims(
+				quota.DimensionRegistry, "ethereum-mainnet",
+				quota.DimensionRegistryAddress, registryAddress,
+				quota.DimensionOwner, strings.ToLower(ownerAddress),
+				quota.DimensionDonFamily, "zone-a",
+			)),
+			usageLimit(t, string(quota.KeyOnchainWorkflow), "2", "3", dims(
+				quota.DimensionRegistry, "ethereum-mainnet",
+				quota.DimensionRegistryAddress, registryAddress,
+				quota.DimensionOwner, strings.ToUpper(ownerAddress),
+				quota.DimensionDonFamily, "zone-b",
+			)),
+		},
+	}
+
+	snapshot := quota.Build("org-1", limits, registries(), nil)
+
+	require.Len(t, snapshot.Onchain, 1)
+	require.Len(t, snapshot.Onchain[0].Owners, 1, "the same owner in different casing is one owner")
+	assert.Len(t, snapshot.Onchain[0].Owners[0].Families, 2)
 }
 
 func TestStateFor(t *testing.T) {
