@@ -77,6 +77,8 @@ type Inputs struct {
 	LimitsPath string `validate:"-"` // "default" or path to custom limits JSON
 	// SkipTypeChecks passes --skip-type-checks to cre-compile for TypeScript workflows.
 	SkipTypeChecks bool `validate:"-"`
+	// NoMinify passes --no-minify to cre-compile for TypeScript workflows.
+	NoMinify bool `validate:"-"`
 	// InvocationDir is the working directory at the time the CLI was invoked, before
 	// SetExecutionContext changes it to the workflow directory. Used to resolve file
 	// paths entered interactively or via flags relative to where the user ran the command.
@@ -128,6 +130,7 @@ func New(runtimeContext *runtime.Context) *cobra.Command {
 
 	simulateCmd.Flags().String("limits", "default", "Production limits to enforce during simulation: 'default' for prod defaults, path to a limits JSON file (e.g. from 'cre workflow limits export'), or 'none' to disable")
 	simulateCmd.Flags().Bool(cmdcommon.SkipTypeChecksCLIFlag, false, "Skip TypeScript project typecheck during compilation (passes "+cmdcommon.SkipTypeChecksFlag+" to cre-compile)")
+	simulateCmd.Flags().Bool(cmdcommon.NoMinifyCLIFlag, false, "Disable JS minification for TypeScript workflow builds (passes "+cmdcommon.NoMinifyFlag+" to cre-compile)")
 	return simulateCmd
 }
 
@@ -233,6 +236,7 @@ func (h *handler) ResolveInputs(v *viper.Viper, creSettings *settings.Settings) 
 		Listen:             v.GetBool("listen"),
 		LimitsPath:         v.GetString("limits"),
 		SkipTypeChecks:     v.GetBool(cmdcommon.SkipTypeChecksCLIFlag),
+		NoMinify:           v.GetBool(cmdcommon.NoMinifyCLIFlag),
 		InvocationDir:      h.runtimeContext.InvocationDir,
 		WorkflowFolderName: workflowFolderName,
 	}, nil
@@ -336,6 +340,7 @@ func (h *handler) Execute(ctx context.Context, inputs Inputs) error {
 		wasmFileBinary, err = cmdcommon.CompileWorkflowToWasm(ctx, resolvedWorkflowPath, cmdcommon.WorkflowCompileOptions{
 			StripSymbols:   false,
 			SkipTypeChecks: inputs.SkipTypeChecks,
+			NoMinify:       inputs.NoMinify,
 		})
 		spinner.Stop()
 		if err != nil {

@@ -45,6 +45,41 @@ func TestFindMakefileRoot(t *testing.T) {
 	require.Equal(t, absDir, root)
 }
 
+func TestTSCompileArgs(t *testing.T) {
+	tests := []struct {
+		name string
+		opts WorkflowCompileOptions
+		want []string
+	}{
+		{
+			name: "no flags",
+			opts: WorkflowCompileOptions{},
+			want: []string{"cre-compile", "main.ts", "out.wasm"},
+		},
+		{
+			name: "skip type checks",
+			opts: WorkflowCompileOptions{SkipTypeChecks: true},
+			want: []string{"cre-compile", "main.ts", "out.wasm", SkipTypeChecksFlag},
+		},
+		{
+			name: "no minify",
+			opts: WorkflowCompileOptions{NoMinify: true},
+			want: []string{"cre-compile", "main.ts", "out.wasm", NoMinifyFlag},
+		},
+		{
+			name: "both flags",
+			opts: WorkflowCompileOptions{SkipTypeChecks: true, NoMinify: true},
+			want: []string{"cre-compile", "main.ts", "out.wasm", SkipTypeChecksFlag, NoMinifyFlag},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, tsCompileArgs("main.ts", "out.wasm", tt.opts))
+		})
+	}
+}
+
 func TestCompileWorkflowToWasm_Go_Success(t *testing.T) {
 	t.Run("basic_workflow", func(t *testing.T) {
 		path := deployTestdataPath("basic_workflow", "main.go")
