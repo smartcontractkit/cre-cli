@@ -79,4 +79,5 @@ func TestExecuteAll_HTTPError(t *testing.T) {
 	require.Error(t, err)
 	assert.Empty(t, errs)
 	assert.True(t, IsAuthError(err))
+	assert.NotContains(t, err.Error(), srv.URL, "the endpoint URL must not leak into the error")
 }

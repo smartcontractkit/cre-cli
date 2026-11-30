@@ -59,7 +59,8 @@ func printSummary(snapshot quota.Snapshot) {
 		ui.Line()
 	}
 
-	if snapshot.Organization.LinkedKeys == nil && !snapshot.Organization.LinkedKeysUnavailable && snapshot.Private == nil && len(snapshot.Onchain) == 0 {
+	if snapshot.Organization.LinkedKeys == nil && !snapshot.Organization.LinkedKeysUnavailable &&
+		snapshot.Private == nil && len(snapshot.Onchain) == 0 && len(snapshot.Warnings) == 0 {
 		ui.Warning("No quotas found for this environment")
 		ui.Line()
 	}
@@ -146,9 +147,10 @@ func printOrg(snapshot quota.Snapshot) {
 	ui.Line()
 
 	if snapshot.Organization.LinkedKeys == nil {
-		if snapshot.Organization.LinkedKeysUnavailable {
+		switch {
+		case snapshot.Organization.LinkedKeysUnavailable:
 			ui.Warning("Linked-owner quota unavailable")
-		} else {
+		case len(snapshot.Warnings) == 0:
 			ui.Warning("No organization quotas found for this environment")
 		}
 		ui.Line()
@@ -182,7 +184,7 @@ func printRegistry(snapshot quota.Snapshot, registryID string) {
 		ui.Line()
 	}
 
-	if !shown {
+	if !shown && len(snapshot.Warnings) == 0 {
 		ui.Warning("No registry quotas found for this environment")
 		ui.Line()
 	}
@@ -263,7 +265,7 @@ func printOwnerQuotas(snapshot quota.Snapshot, ownerFilter string) {
 			ui.Warning("On-chain workflow quota unavailable")
 		case ownerFilter != "":
 			ui.Warning(fmt.Sprintf("No quotas found for workflow owner %q", ownerFilter))
-		default:
+		case len(snapshot.Warnings) == 0:
 			ui.Warning("No workflow owner quotas found for this environment")
 		}
 	}

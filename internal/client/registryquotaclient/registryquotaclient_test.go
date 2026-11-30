@@ -216,6 +216,17 @@ func TestFetch_PermissionErrorWithEmptyData(t *testing.T) {
 	require.ErrorIs(t, err, registryquotaclient.ErrPermissionDenied)
 }
 
+func TestFetch_HTTP401IsAuthError(t *testing.T) {
+	exec := &multiFakeExecutor{
+		data: `{"getRegistryQuotas": {"registryLimits": [], "ownerLimits": []}}`,
+		err:  &graphqlclient.HTTPStatusError{StatusCode: 401, Message: "invalid api key"},
+	}
+
+	_, err := registryquotaclient.Fetch(context.Background(), exec)
+	require.True(t, graphqlclient.IsAuthError(err))
+	assert.NotErrorIs(t, err, registryquotaclient.ErrPermissionDenied, "an expired token is not a missing quota permission")
+}
+
 func TestFetch_Errors(t *testing.T) {
 	t.Run("missing permission", func(t *testing.T) {
 		_, err := registryquotaclient.Fetch(context.Background(), &fakeExecutor{

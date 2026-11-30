@@ -274,6 +274,12 @@ func result(quotas *Quotas, errs []error) (*Quotas, error) {
 		return quotas, nil
 	}
 
+	// An auth error is terminal: report it so the caller can point at re-login,
+	// regardless of whether the API also sent empty lists.
+	if firstAuthError(errs) != nil {
+		return nil, classifyErrors(errs)
+	}
+
 	// Keep a partial result when at least one quota could be read. If everything is
 	// empty and the API reported a permission problem, the command must fail instead
 	// of reporting an empty organization.
@@ -302,6 +308,9 @@ func hasPermissionError(errs []error) bool {
 	return false
 }
 
+// isPermissionError reports a quota-permission problem. A 401/403 is an auth error,
+// not a missing permission, and is handled separately so the caller keeps the login
+// hint.
 func isPermissionError(err error) bool {
 	var gqlErr *graphqlclient.GraphQLError
 	if errors.As(err, &gqlErr) {
@@ -309,10 +318,8 @@ func isPermissionError(err error) bool {
 			return true
 		}
 	}
-	msg := strings.ToLower(err.Error())
-	return strings.Contains(msg, "unauthorized") ||
-		strings.Contains(msg, "permission") ||
-		strings.Contains(msg, "platform:limits:read") ||
+	msg := err.Error()
+	return strings.Contains(msg, "platform:limits:read") ||
 		strings.Contains(msg, "platform:owner_address:read")
 }
 
@@ -320,7 +327,19 @@ func classify(err error) error {
 	return classifyErrors([]error{err})
 }
 
+func firstAuthError(errs []error) error {
+	for _, err := range errs {
+		if graphqlclient.IsAuthError(err) {
+			return err
+		}
+	}
+	return nil
+}
+
 func classifyErrors(errs []error) error {
+	if err := firstAuthError(errs); err != nil {
+		return err
+	}
 	if len(errs) == 1 {
 		err := errs[0]
 		if isPermissionError(err) {

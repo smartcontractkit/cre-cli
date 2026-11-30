@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/smartcontractkit/cre-cli/cmd/quotas"
+	"github.com/smartcontractkit/cre-cli/internal/client/graphqlclient"
 	"github.com/smartcontractkit/cre-cli/internal/client/registryquotaclient"
 	"github.com/smartcontractkit/cre-cli/internal/quota"
 	"github.com/smartcontractkit/cre-cli/internal/tenantctx"
@@ -452,6 +453,31 @@ func TestQuotas_PermissionErrorWithEmptyData(t *testing.T) {
 
 	_, _, err := run(t, exec, quotas.ViewSummary, quotas.Options{}, "")
 	require.ErrorIs(t, err, registryquotaclient.ErrPermissionDenied)
+}
+
+func TestQuotas_UnattributedErrorDoesNotLookEmpty(t *testing.T) {
+	exec := &fakeExecutor{
+		data: `{"getRegistryQuotas": {"registryLimits": [], "ownerLimits": []}}`,
+		errs: []error{errors.New("cre api error: backend unavailable")},
+	}
+	stdout, stderr, err := runWith(t, exec, &tenantctx.EnvironmentContext{}, quotas.ViewSummary, quotas.Options{}, "")
+	require.NoError(t, err)
+
+	assert.Contains(t, stderr, "backend unavailable")
+	assert.NotContains(t, stdout, "No quotas found")
+	assert.NotContains(t, stderr, "No quotas found")
+}
+
+func TestQuotas_ExpiredTokenIsAuthError(t *testing.T) {
+	exec := &fakeExecutor{
+		data: `{"getRegistryQuotas": {"registryLimits": [], "ownerLimits": []}}`,
+		errs: []error{&graphqlclient.HTTPStatusError{StatusCode: 401, Message: "invalid api key"}},
+	}
+
+	_, _, err := run(t, exec, quotas.ViewSummary, quotas.Options{}, "")
+	require.Error(t, err)
+	assert.True(t, graphqlclient.IsAuthError(err))
+	assert.NotErrorIs(t, err, registryquotaclient.ErrPermissionDenied, "an expired token is not a missing quota permission")
 }
 
 func TestQuotas_FetchErrors(t *testing.T) {

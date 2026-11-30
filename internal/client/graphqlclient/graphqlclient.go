@@ -117,6 +117,13 @@ func (c *Client) ExecuteAll(ctx context.Context, query string, variables map[str
 	c.log.Debug().Str("client", "GraphQL").Str("query", query).Msg("GraphQL query")
 	res, err := c.httpClient.Do(req)
 	if err != nil {
+		// http.Client wraps transport errors in *url.Error. Unwrap the API status so
+		// callers can identify auth failures and the endpoint URL stays out of the
+		// message.
+		var statusErr *HTTPStatusError
+		if errors.As(err, &statusErr) {
+			return nil, statusErr
+		}
 		return nil, err
 	}
 	defer res.Body.Close()

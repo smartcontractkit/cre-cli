@@ -70,6 +70,7 @@ func (h *Handler) Execute(ctx context.Context, view View, opts Options, format s
 	if partial != nil {
 		warnings = append(warnings, partial.Error())
 	}
+	snapshot.Warnings = warnings
 
 	if format == workflowresolve.OutputFormatJSON {
 		return writeReport(rowsForView(snapshot, view, opts, h.tenantContext.Registries), h.orgID, warnings)
