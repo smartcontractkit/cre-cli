@@ -412,6 +412,18 @@ func TestQuotas_Empty(t *testing.T) {
 	assert.Contains(t, stderr, "No quotas found for this environment")
 }
 
+func TestQuotas_UnavailableIsNotReportedAsEmpty(t *testing.T) {
+	exec := &fakeExecutor{
+		data: `{"getRegistryQuotas": {"registryLimits": [], "ownerLimits": []}}`,
+		errs: []error{errors.New("cre api error: quota PerOrg.OnchainRegistry.LinkedKeyLimit is not available")},
+	}
+	_, stderr, err := runWith(t, exec, &tenantctx.EnvironmentContext{}, quotas.ViewSummary, quotas.Options{}, "")
+	require.NoError(t, err)
+
+	assert.Contains(t, stderr, "Linked-owner quota unavailable")
+	assert.NotContains(t, stderr, "No quotas found for this environment")
+}
+
 func TestQuotas_FetchErrors(t *testing.T) {
 	t.Run("permission denied", func(t *testing.T) {
 		_, _, err := run(t, &fakeExecutor{err: errors.New("cre api error: unauthorized: user does not have sufficient permissions. Requires one of: [platform:limits:read/cre platform:owner_address:read])")}, quotas.ViewSummary, quotas.Options{}, "")

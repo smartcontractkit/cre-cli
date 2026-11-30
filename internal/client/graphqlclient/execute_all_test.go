@@ -20,8 +20,8 @@ func TestExecuteAll_ReturnsEveryErrorAndData(t *testing.T) {
 		_, _ = w.Write([]byte(`{
 			"data": {"getRegistryQuotas": {"registryLimits": [{"quotaKey": "a"}]}},
 			"errors": [
-				{"message": "quota a is not available"},
-				{"message": "quota b is not available"}
+				{"message": "quota a is not available", "path": ["getRegistryQuotas", "registryLimits"], "extensions": {"quotaKey": "a"}},
+				{"message": "quota b is not available", "path": ["getRegistryQuotas", "ownerLimits"]}
 			]
 		}`))
 	}))
@@ -46,6 +46,17 @@ func TestExecuteAll_ReturnsEveryErrorAndData(t *testing.T) {
 	require.Len(t, errs, 2)
 	assert.Equal(t, "cre api error: quota a is not available", errs[0].Error())
 	assert.Equal(t, "cre api error: quota b is not available", errs[1].Error())
+
+	var first *GraphQLError
+	require.ErrorAs(t, errs[0], &first)
+	assert.Equal(t, []any{"getRegistryQuotas", "registryLimits"}, first.Path)
+	assert.Equal(t, "a", first.Extensions["quotaKey"])
+
+	var second *GraphQLError
+	require.ErrorAs(t, errs[1], &second)
+	assert.Equal(t, []any{"getRegistryQuotas", "ownerLimits"}, second.Path)
+	assert.Nil(t, second.Extensions["quotaKey"])
+
 	require.Len(t, resp.GetRegistryQuotas.RegistryLimits, 1)
 	assert.Equal(t, "a", resp.GetRegistryQuotas.RegistryLimits[0].QuotaKey)
 }

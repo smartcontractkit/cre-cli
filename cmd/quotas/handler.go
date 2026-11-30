@@ -109,19 +109,8 @@ func registryRows(rows []quota.Row, registryID string, registries []*tenantctx.R
 	if registry == nil {
 		return []quota.Row{}
 	}
-	chainName := strings.TrimPrefix(registry.ID, "onchain:")
-	address := ""
-	if registry.Address != nil {
-		address = *registry.Address
-	}
 	return filterRows(rows, func(row quota.Row) bool {
-		if row.Key != quota.KeyOnchainWorkflow {
-			return false
-		}
-		if row.Dimension(quota.DimensionRegistry) == chainName {
-			return true
-		}
-		return address != "" && strings.EqualFold(row.Dimension(quota.DimensionRegistryAddress), address)
+		return row.MatchesOnchainRegistry(registry)
 	})
 }
 

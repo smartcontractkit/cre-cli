@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/smartcontractkit/cre-cli/internal/client/graphqlclient"
 	"github.com/smartcontractkit/cre-cli/internal/client/registryquotaclient"
 )
 
@@ -77,8 +78,16 @@ func TestFetch_AllFailedQuotas(t *testing.T) {
 	exec := &multiFakeExecutor{
 		data: data,
 		errs: []error{
-			errors.New("cre api error: quota PerOwner.OnchainRegistry.WorkflowLimit is not available"),
-			errors.New("cre api error: quota PerOrg.OnchainRegistry.LinkedKeyLimit is not available"),
+			&graphqlclient.GraphQLError{
+				Message:    "quota PerOwner.OnchainRegistry.WorkflowLimit is not available",
+				Path:       []any{"getRegistryQuotas", "registryLimits"},
+				Extensions: map[string]any{"quotaKey": registryquotaclient.QuotaKeyOnchainWorkflowLimit},
+			},
+			&graphqlclient.GraphQLError{
+				Message:    "quota PerOrg.OnchainRegistry.LinkedKeyLimit is not available",
+				Path:       []any{"getRegistryQuotas", "ownerLimits"},
+				Extensions: map[string]any{"quotaKey": registryquotaclient.QuotaKeyLinkedOwnersLimit},
+			},
 		},
 	}
 
@@ -92,6 +101,20 @@ func TestFetch_AllFailedQuotas(t *testing.T) {
 	assert.ElementsMatch(t, []string{
 		registryquotaclient.QuotaKeyOnchainWorkflowLimit,
 		registryquotaclient.QuotaKeyLinkedOwnersLimit,
+	}, registryquotaclient.FailedQuotaKeys(err))
+}
+
+func TestFailedQuotaKeys_UsesPathWhenQuotaKeyIsAbsent(t *testing.T) {
+	err := &registryquotaclient.PartialError{Errs: []error{
+		&graphqlclient.GraphQLError{
+			Message: "registry limits are unavailable",
+			Path:    []any{"getRegistryQuotas", "registryLimits"},
+		},
+	}}
+
+	assert.ElementsMatch(t, []string{
+		registryquotaclient.QuotaKeyPrivateWorkflowLimit,
+		registryquotaclient.QuotaKeyOnchainWorkflowLimit,
 	}, registryquotaclient.FailedQuotaKeys(err))
 }
 

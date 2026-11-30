@@ -4,7 +4,10 @@
 package quota
 
 import (
+	"strings"
+
 	"github.com/smartcontractkit/cre-cli/internal/client/registryquotaclient"
+	"github.com/smartcontractkit/cre-cli/internal/tenantctx"
 )
 
 // Key identifies a service quota.
@@ -97,6 +100,24 @@ func (r Row) Dimension(name string) string {
 		}
 	}
 	return ""
+}
+
+// MatchesOnchainRegistry reports whether an on-chain workflow row belongs to the
+// registry. It matches by registry address first, then by chain name, the same order
+// the grouped view uses.
+func (r Row) MatchesOnchainRegistry(registry *tenantctx.Registry) bool {
+	if r.Key != KeyOnchainWorkflow || registry == nil {
+		return false
+	}
+	chainName := strings.TrimPrefix(registry.ID, "onchain:")
+	address := ""
+	if registry.Address != nil {
+		address = *registry.Address
+	}
+	if address != "" && strings.EqualFold(r.Dimension(DimensionRegistryAddress), address) {
+		return true
+	}
+	return chainName != "" && strings.EqualFold(r.Dimension(DimensionRegistry), chainName)
 }
 
 // Snapshot is everything the CLI could read, in both row and grouped form.

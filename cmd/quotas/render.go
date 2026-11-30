@@ -59,7 +59,7 @@ func printSummary(snapshot quota.Snapshot) {
 		ui.Line()
 	}
 
-	if snapshot.Organization.LinkedKeys == nil && snapshot.Private == nil && len(snapshot.Onchain) == 0 {
+	if snapshot.Organization.LinkedKeys == nil && !snapshot.Organization.LinkedKeysUnavailable && snapshot.Private == nil && len(snapshot.Onchain) == 0 {
 		ui.Warning("No quotas found for this environment")
 		ui.Line()
 	}

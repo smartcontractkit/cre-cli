@@ -74,6 +74,16 @@ func (c *Client) Execute(ctx context.Context, req *graphql.Request, resp any) er
 	return nil
 }
 
+// GraphQLError is one GraphQL error with its path and extensions. ExecuteAll returns
+// every entry so callers can locate what failed instead of searching error text.
+type GraphQLError struct {
+	Message    string         `json:"message"`
+	Path       []any          `json:"path"`
+	Extensions map[string]any `json:"extensions"`
+}
+
+func (e *GraphQLError) Error() string { return "cre api error: " + e.Message }
+
 // ExecuteAll runs a GraphQL query and returns every GraphQL error. Callers use it when
 // a partial response must distinguish which parts failed; machinebox/graphql keeps only
 // the first error. The response data is decoded even when errors are present. A
@@ -113,9 +123,7 @@ func (c *Client) ExecuteAll(ctx context.Context, query string, variables map[str
 
 	var envelope struct {
 		Data   json.RawMessage `json:"data"`
-		Errors []struct {
-			Message string `json:"message"`
-		} `json:"errors"`
+		Errors []GraphQLError  `json:"errors"`
 	}
 	if err := json.NewDecoder(res.Body).Decode(&envelope); err != nil {
 		return nil, err
@@ -127,8 +135,8 @@ func (c *Client) ExecuteAll(ctx context.Context, query string, variables map[str
 	}
 
 	errs := make([]error, 0, len(envelope.Errors))
-	for _, gqlErr := range envelope.Errors {
-		errs = append(errs, errors.New("cre api error: "+gqlErr.Message))
+	for i := range envelope.Errors {
+		errs = append(errs, &envelope.Errors[i])
 	}
 	return errs, nil
 }

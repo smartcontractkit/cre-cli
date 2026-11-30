@@ -11,6 +11,8 @@ import (
 
 	"github.com/machinebox/graphql"
 	"github.com/shopspring/decimal"
+
+	"github.com/smartcontractkit/cre-cli/internal/client/graphqlclient"
 )
 
 const query = `query GetRegistryQuotas {
@@ -144,24 +146,76 @@ type PartialError struct {
 func (e *PartialError) Error() string   { return joinErrors(e.Errs) }
 func (e *PartialError) Unwrap() []error { return e.Errs }
 
-// FailedQuotaKeys returns the quotas named in a partial error. The GraphQL client keeps
-// only the error message, and every quota error names its quota key.
+// FailedQuotaKeys returns the quotas named in a partial error. Structured GraphQL
+// errors are read from their quotaKey extension or, when it is absent, from the list
+// path. Plain errors fall back to the message text.
 func FailedQuotaKeys(err error) []string {
 	if err == nil {
 		return nil
 	}
+
+	found := map[string]bool{}
+	errs := []error{err}
+	var partial *PartialError
+	if errors.As(err, &partial) {
+		errs = partial.Errs
+	}
+	for _, e := range errs {
+		for _, key := range keysFromError(e) {
+			found[key] = true
+		}
+	}
+
+	// Plain errors, such as those from a fallback client, only carry a message.
 	msg := err.Error()
-	keys := []string{}
-	for _, key := range []string{
-		QuotaKeyPrivateWorkflowLimit,
-		QuotaKeyOnchainWorkflowLimit,
-		QuotaKeyLinkedOwnersLimit,
-	} {
+	for _, key := range knownQuotaKeys {
 		if strings.Contains(msg, key) {
+			found[key] = true
+		}
+	}
+
+	keys := make([]string, 0, len(found))
+	for _, key := range knownQuotaKeys {
+		if found[key] {
 			keys = append(keys, key)
 		}
 	}
 	return keys
+}
+
+var knownQuotaKeys = []string{
+	QuotaKeyPrivateWorkflowLimit,
+	QuotaKeyOnchainWorkflowLimit,
+	QuotaKeyLinkedOwnersLimit,
+}
+
+func keysFromError(err error) []string {
+	var gqlErr *graphqlclient.GraphQLError
+	if !errors.As(err, &gqlErr) {
+		return nil
+	}
+	if key, ok := gqlErr.Extensions["quotaKey"].(string); ok && key != "" {
+		return []string{key}
+	}
+	return keysFromPath(gqlErr.Path)
+}
+
+// keysFromPath maps a list-level error path to the quotas that list contains. A quota
+// error normally names its key in extensions; this is the fallback when it does not.
+func keysFromPath(path []any) []string {
+	for _, part := range path {
+		name, ok := part.(string)
+		if !ok {
+			continue
+		}
+		switch name {
+		case "registryLimits":
+			return []string{QuotaKeyPrivateWorkflowLimit, QuotaKeyOnchainWorkflowLimit}
+		case "ownerLimits":
+			return []string{QuotaKeyLinkedOwnersLimit}
+		}
+	}
+	return nil
 }
 
 // Fetch reads the registry quotas of the caller's organization.
