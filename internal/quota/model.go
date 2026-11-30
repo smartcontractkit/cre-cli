@@ -1,0 +1,154 @@
+// Package quota turns the service usage limits returned by the CRE API into rows and
+// grouped views that the CLI can render. It knows the quota keys and dimensions the CLI
+// supports; unknown keys are ignored so new server keys do not break older clients.
+package quota
+
+import (
+	"github.com/smartcontractkit/cre-cli/internal/client/registryquotaclient"
+)
+
+// Key identifies a service quota.
+type Key string
+
+const (
+	KeyLinkedOwners    Key = Key(registryquotaclient.QuotaKeyLinkedOwnersLimit)
+	KeyPrivateWorkflow Key = Key(registryquotaclient.QuotaKeyPrivateWorkflowLimit)
+	KeyOnchainWorkflow Key = Key(registryquotaclient.QuotaKeyOnchainWorkflowLimit)
+)
+
+// Dimension keys used by the supported quotas.
+const (
+	DimensionRegistry        = registryquotaclient.DimensionRegistry
+	DimensionRegistryAddress = registryquotaclient.DimensionRegistryAddress
+	DimensionOwner           = registryquotaclient.DimensionOwner
+	DimensionDonFamily       = registryquotaclient.DimensionDonFamily
+)
+
+// SubjectType is the thing a quota applies to.
+type SubjectType string
+
+const (
+	SubjectOrganization  SubjectType = "ORGANIZATION"
+	SubjectWorkflowOwner SubjectType = "WORKFLOW_OWNER"
+)
+
+// Subject identifies the organization or workflow owner a row applies to.
+type Subject struct {
+	Type SubjectType `json:"type"`
+	ID   string      `json:"id"`
+	// RegistryID is set for workflow-owner rows, e.g. "ethereum-mainnet".
+	RegistryID string `json:"registryId,omitempty"`
+}
+
+// Dimension is one extra key a quota is split by.
+type Dimension struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
+// Limit is the effective value of a quota.
+//
+// PlatformDefault and Source stay empty until the API exposes where the effective value
+// came from. They are omitted from JSON rather than guessed.
+type Limit struct {
+	Effective       registryquotaclient.Amount  `json:"effective"`
+	PlatformDefault *registryquotaclient.Amount `json:"platformDefault,omitempty"`
+	Source          string                      `json:"source,omitempty"`
+}
+
+// Usage is the measured consumption of a quota.
+type Usage struct {
+	Current     registryquotaclient.Amount `json:"current"`
+	Utilization *float64                   `json:"utilization,omitempty"`
+	Method      string                     `json:"method"`
+}
+
+// State summarizes a row for display.
+type State string
+
+const (
+	StateOK        State = "OK"
+	StateNearLimit State = "NEAR_LIMIT"
+	StateAtLimit   State = "AT_LIMIT"
+	StateOverLimit State = "OVER_LIMIT"
+	StateDisabled  State = "DISABLED"
+	StateUnknown   State = "UNKNOWN"
+)
+
+// Row is one quota for one subject and set of dimensions. It is the JSON unit.
+type Row struct {
+	Key        Key         `json:"key"`
+	Subject    Subject     `json:"subject"`
+	Dimensions []Dimension `json:"dimensions"`
+	Limit      Limit       `json:"limit"`
+	Usage      *Usage      `json:"usage"`
+	State      State       `json:"state"`
+}
+
+// Snapshot is everything the CLI could read, in both row and grouped form.
+type Snapshot struct {
+	Rows         []Row
+	Organization Organization
+	Private      *PrivateRegistry
+	Onchain      []*OnchainRegistry
+}
+
+// Organization holds organization-level quotas.
+type Organization struct {
+	// LinkedKeys is nil when the quota could not be read.
+	LinkedKeys *UsageLimit
+}
+
+// UsageLimit is a quota with usage and a limit.
+type UsageLimit struct {
+	Current *registryquotaclient.Amount
+	Limit   registryquotaclient.Amount
+	State   State
+}
+
+// PrivateRegistry is the off-chain registry. Families is nil when the quota could not
+// be read, and empty when the organization has no DON families.
+type PrivateRegistry struct {
+	ID            string
+	Label         string
+	InUserContext bool
+	Families      []DonFamily
+}
+
+// OnchainRegistry is one on-chain registry. Owners is nil when the per-owner quota could
+// not be read, and empty when the organization has no linked owners.
+type OnchainRegistry struct {
+	ID            string
+	Label         string
+	ChainSelector string
+	Address       string
+	InUserContext bool
+	Owners        []Owner
+}
+
+// Owner is one workflow owner in an on-chain registry.
+type Owner struct {
+	Address  string
+	Families []DonFamily
+}
+
+// DonFamily is one DON family's usage and limit.
+type DonFamily struct {
+	Name    string
+	Current *registryquotaclient.Amount
+	Limit   registryquotaclient.Amount
+	State   State
+}
+
+// HasStaleContext reports whether a registry is missing from the cached user context.
+func (s Snapshot) HasStaleContext() bool {
+	if s.Private != nil && !s.Private.InUserContext {
+		return true
+	}
+	for _, r := range s.Onchain {
+		if !r.InUserContext {
+			return true
+		}
+	}
+	return false
+}

@@ -1,27 +1,18 @@
-## cre registry quotas
+## cre quotas
 
-Shows workflow and linked-owner usage against your registry quotas
+Shows your organization's service quotas and usage
 
 ### Synopsis
 
-Shows, for each workflow registry available to your organization, how many
-workflows are active against the limit of each DON family, and how many owner
-addresses are linked or pending against the linked-owner limit.
+Shows how much of your organization's service quotas you are using.
 
-Pass a registry ID from `cre registry list` to show a single registry.
+The default view covers organization, registry, and workflow-owner quotas. Use a
+subcommand to show one scope.
 
-Pending link requests count against the linked-owner limit until they expire.
-
-```
-cre registry quotas [registry-id] [flags]
-```
-
-### Examples
+Run `cre registry list` to see the registry IDs.
 
 ```
-  cre registry quotas
-  cre registry quotas private
-  cre registry quotas --json
+cre quotas [optional flags]
 ```
 
 ### Options
@@ -47,5 +38,8 @@ cre registry quotas [registry-id] [flags]
 
 ### SEE ALSO
 
-* [cre registry](cre_registry.md)	 - Manages workflow registries
+* [cre](cre.md)	 - CRE CLI tool
+* [cre quotas org](cre_quotas_org.md)	 - Shows organization-level quotas
+* [cre quotas owners](cre_quotas_owners.md)	 - Shows workflow-owner quotas
+* [cre quotas registry](cre_quotas_registry.md)	 - Shows registry quotas
 
