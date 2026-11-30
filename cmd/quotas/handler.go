@@ -66,7 +66,7 @@ func (h *Handler) Execute(ctx context.Context, view View, opts Options, format s
 	}
 
 	snapshot := quota.Build(h.orgID, limits, h.tenantContext.Registries, failed)
-	warnings := []string{}
+	warnings := append([]string{}, snapshot.Warnings...)
 	if partial != nil {
 		warnings = append(warnings, partial.Error())
 	}

@@ -1,6 +1,7 @@
 package quota
 
 import (
+	"fmt"
 	"sort"
 	"strings"
 
@@ -14,35 +15,39 @@ import (
 // Build turns the API limits into catalog rows and the grouped views the command
 // renders. failed lists the quota keys the API could not read.
 func Build(orgID string, limits *registryquotaclient.Quotas, registries []*tenantctx.Registry, failed map[Key]bool) Snapshot {
-	snapshot := Snapshot{Rows: []Row{}}
+	snapshot := Snapshot{Rows: []Row{}, Warnings: []string{}}
 	if limits == nil {
 		return snapshot
 	}
 
 	if linked := findLinked(limits.OwnerLimits); linked != nil {
-		state := StateFor(linked.CurrentValue, linked.TotalLimit)
-		snapshot.Organization.LinkedKeys = &UsageLimit{
-			Current: linked.CurrentValue,
-			Limit:   linked.TotalLimit,
-			State:   state,
+		if !linked.TotalLimit.Valid() {
+			snapshot.Warnings = append(snapshot.Warnings, invalidLimitWarning(linked.QuotaKey))
+		} else {
+			state := StateFor(linked.CurrentValue, linked.TotalLimit)
+			snapshot.Organization.LinkedKeys = &UsageLimit{
+				Current: linked.CurrentValue,
+				Limit:   linked.TotalLimit,
+				State:   state,
+			}
+			snapshot.Rows = append(snapshot.Rows, Row{
+				Key:        KeyLinkedOwners,
+				Subject:    Subject{Type: SubjectOrganization, ID: orgID},
+				Dimensions: []Dimension{},
+				Limit:      Limit{Effective: linked.TotalLimit},
+				Usage:      newUsage(linked.CurrentValue, linked.TotalLimit),
+				State:      state,
+			})
 		}
-		snapshot.Rows = append(snapshot.Rows, Row{
-			Key:        KeyLinkedOwners,
-			Subject:    Subject{Type: SubjectOrganization, ID: orgID},
-			Dimensions: []Dimension{},
-			Limit:      Limit{Effective: linked.TotalLimit},
-			Usage:      newUsage(linked.CurrentValue, linked.TotalLimit),
-			State:      state,
-		})
 	} else if failed[KeyLinkedOwners] {
 		snapshot.Organization.LinkedKeysUnavailable = true
 	}
 
-	families, privateRows := privateQuotas(orgID, limits.RegistryLimits)
+	families, privateRows, privateInvalid := privateQuotas(orgID, limits.RegistryLimits, &snapshot.Warnings)
 	snapshot.Rows = append(snapshot.Rows, privateRows...)
-	snapshot.Private = privateView(registries, families, failed)
+	snapshot.Private = privateView(registries, families, privateInvalid, failed)
 
-	groups := onchainGroups(limits.RegistryLimits)
+	groups := onchainGroups(limits.RegistryLimits, &snapshot.Warnings)
 	onchainViews, onchainRows := onchainViews(orgID, registries, groups, failed)
 	snapshot.Onchain = onchainViews
 	snapshot.Rows = append(snapshot.Rows, onchainRows...)
@@ -50,12 +55,19 @@ func Build(orgID string, limits *registryquotaclient.Quotas, registries []*tenan
 	return snapshot
 }
 
+func invalidLimitWarning(key string) string {
+	return fmt.Sprintf("skipped quota %s: invalid limit", key)
+}
+
 // StateFor summarizes usage against a limit.
 func StateFor(current *registryquotaclient.Amount, limit registryquotaclient.Amount) State {
+	if !limit.Valid() {
+		return StateUnknown
+	}
 	if limit.IsZero() {
 		return StateDisabled
 	}
-	if current == nil {
+	if current == nil || !current.Valid() {
 		return StateUnknown
 	}
 	switch {
@@ -81,14 +93,20 @@ func findLinked(limits []registryquotaclient.ServiceUsageLimit) *registryquotacl
 
 // privateQuotas returns the private registry's per-DON-family quota and its catalog
 // rows. The API repeats the organization-wide usage on every family.
-func privateQuotas(orgID string, limits []registryquotaclient.ServiceUsageLimit) ([]DonFamily, []Row) {
+func privateQuotas(orgID string, limits []registryquotaclient.ServiceUsageLimit, warnings *[]string) ([]DonFamily, []Row, bool) {
 	type entry struct {
 		registry string
 		family   DonFamily
 	}
 	entries := []entry{}
+	invalid := false
 	for _, limit := range limits {
 		if limit.QuotaKey != string(KeyPrivateWorkflow) {
+			continue
+		}
+		if !limit.TotalLimit.Valid() {
+			invalid = true
+			*warnings = append(*warnings, invalidLimitWarning(limit.QuotaKey))
 			continue
 		}
 		registry := limit.Dimension(DimensionRegistry)
@@ -115,10 +133,10 @@ func privateQuotas(orgID string, limits []registryquotaclient.ServiceUsageLimit)
 			State: e.family.State,
 		})
 	}
-	return families, rows
+	return families, rows, invalid
 }
 
-func privateView(registries []*tenantctx.Registry, families []DonFamily, failed map[Key]bool) *PrivateRegistry {
+func privateView(registries []*tenantctx.Registry, families []DonFamily, invalid bool, failed map[Key]bool) *PrivateRegistry {
 	var reg *tenantctx.Registry
 	for _, r := range registries {
 		if registrytype.Type(r.Type) == registrytype.OffChain {
@@ -143,7 +161,7 @@ func privateView(registries []*tenantctx.Registry, families []DonFamily, failed 
 		InUserContext: true,
 		Families:      families,
 	}
-	if failed[KeyPrivateWorkflow] && len(families) == 0 {
+	if (failed[KeyPrivateWorkflow] || invalid) && len(families) == 0 {
 		view.Families = nil
 	}
 	return view
@@ -155,6 +173,8 @@ type onchainGroup struct {
 	registry string
 	address  string
 	owners   map[string]*ownerQuotas
+	// invalid is true when at least one row for this registry had an unusable limit.
+	invalid bool
 }
 
 // ownerQuotas keeps the first address casing the API returned for an owner. Owners are
@@ -164,7 +184,7 @@ type ownerQuotas struct {
 	families []DonFamily
 }
 
-func onchainGroups(limits []registryquotaclient.ServiceUsageLimit) []*onchainGroup {
+func onchainGroups(limits []registryquotaclient.ServiceUsageLimit, warnings *[]string) []*onchainGroup {
 	groups := []*onchainGroup{}
 	index := map[string]*onchainGroup{}
 	for _, limit := range limits {
@@ -182,6 +202,11 @@ func onchainGroups(limits []registryquotaclient.ServiceUsageLimit) []*onchainGro
 			group = &onchainGroup{registry: registry, address: address, owners: map[string]*ownerQuotas{}}
 			index[key] = group
 			groups = append(groups, group)
+		}
+		if !limit.TotalLimit.Valid() {
+			group.invalid = true
+			*warnings = append(*warnings, invalidLimitWarning(limit.QuotaKey))
+			continue
 		}
 		owner := limit.Dimension(DimensionOwner)
 		ownerKey := strings.ToLower(owner)
@@ -223,7 +248,7 @@ func onchainViews(orgID string, registries []*tenantctx.Registry, groups []*onch
 		if i := matchOnchain(groups, reg); i >= 0 {
 			used[i] = true
 			view.Owners = groups[i].ownerList()
-			if failed[KeyOnchainWorkflow] && len(view.Owners) == 0 {
+			if (failed[KeyOnchainWorkflow] || groups[i].invalid) && len(view.Owners) == 0 {
 				view.Owners = nil
 			}
 		} else if failed[KeyOnchainWorkflow] {
@@ -238,12 +263,16 @@ func onchainViews(orgID string, registries []*tenantctx.Registry, groups []*onch
 		if used[i] {
 			continue
 		}
+		owners := group.ownerList()
+		if group.invalid && len(owners) == 0 {
+			owners = nil
+		}
 		views = append(views, &OnchainRegistry{
 			ID:            onchainID(group),
 			Label:         onchainLabel(group),
 			Address:       group.address,
 			InUserContext: false,
-			Owners:        group.ownerList(),
+			Owners:        owners,
 		})
 	}
 
@@ -336,7 +365,7 @@ func matchOnchain(groups []*onchainGroup, reg *tenantctx.Registry) int {
 }
 
 func newUsage(current *registryquotaclient.Amount, limit registryquotaclient.Amount) *Usage {
-	if current == nil {
+	if current == nil || !current.Valid() || !limit.Valid() {
 		return nil
 	}
 	return &Usage{
@@ -347,10 +376,10 @@ func newUsage(current *registryquotaclient.Amount, limit registryquotaclient.Amo
 }
 
 func utilization(current, limit registryquotaclient.Amount) *float64 {
-	if limit.IsZero() {
+	if !current.Valid() || !limit.Valid() || limit.IsZero() {
 		return nil
 	}
-	value, _ := current.Decimal.Div(limit.Decimal).Float64()
+	value, _ := current.Div(limit.Decimal).Float64()
 	return &value
 }
 

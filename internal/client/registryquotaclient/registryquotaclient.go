@@ -99,32 +99,50 @@ type QuotaDimension struct {
 
 // Amount is a non-negative decimal amount of quota units, sent by the API as a string
 // (e.g. "25" or "0.5"). It marshals as a JSON number.
+//
+// A null, malformed or negative value is kept as an invalid amount instead of failing
+// the whole response, so one bad row does not drop the other quotas. Callers skip rows
+// with an invalid limit and fall back to unknown usage for an invalid current value.
 type Amount struct {
 	decimal.Decimal
+	valid bool
 }
 
-// UnmarshalJSON reads the API's string form of a decimal amount.
+// Valid reports whether the API sent a usable non-negative amount.
+func (a Amount) Valid() bool { return a.valid }
+
+// UnmarshalJSON reads the API's string form of a decimal amount. Invalid values are
+// marked invalid rather than returned as errors.
 func (a *Amount) UnmarshalJSON(raw []byte) error {
+	a.Decimal = decimal.Zero
+	a.valid = false
+	if string(raw) == "null" {
+		return nil
+	}
 	var s string
 	if err := json.Unmarshal(raw, &s); err != nil {
-		return fmt.Errorf("invalid quota amount %s: %w", raw, err)
+		return nil
 	}
 	d, err := decimal.NewFromString(s)
-	if err != nil {
-		return fmt.Errorf("invalid quota amount %s: %w", raw, err)
+	if err != nil || d.IsNegative() {
+		return nil
 	}
 	a.Decimal = d
+	a.valid = true
 	return nil
 }
 
-// MarshalJSON writes the amount as a JSON number.
+// MarshalJSON writes the amount as a JSON number, or null when it is invalid.
 func (a Amount) MarshalJSON() ([]byte, error) {
+	if !a.valid {
+		return []byte("null"), nil
+	}
 	return []byte(a.String()), nil
 }
 
 // Sub returns a-b.
 func (a Amount) Sub(b Amount) Amount {
-	return Amount{a.Decimal.Sub(b.Decimal)}
+	return Amount{Decimal: a.Decimal.Sub(b.Decimal), valid: a.valid && b.valid}
 }
 
 // Cmp compares a and b, returning -1, 0 or +1.
@@ -255,10 +273,47 @@ func result(quotas *Quotas, errs []error) (*Quotas, error) {
 		}
 		return quotas, nil
 	}
+
+	// Keep a partial result when at least one quota could be read. If everything is
+	// empty and the API reported a permission problem, the command must fail instead
+	// of reporting an empty organization.
+	if quotas != nil && hasRows(quotas) {
+		return quotas, &PartialError{Errs: errs}
+	}
+	if hasPermissionError(errs) {
+		return nil, classifyErrors(errs)
+	}
 	if quotas != nil {
 		return quotas, &PartialError{Errs: errs}
 	}
 	return nil, classifyErrors(errs)
+}
+
+func hasRows(quotas *Quotas) bool {
+	return len(quotas.RegistryLimits) > 0 || len(quotas.OwnerLimits) > 0
+}
+
+func hasPermissionError(errs []error) bool {
+	for _, err := range errs {
+		if isPermissionError(err) {
+			return true
+		}
+	}
+	return false
+}
+
+func isPermissionError(err error) bool {
+	var gqlErr *graphqlclient.GraphQLError
+	if errors.As(err, &gqlErr) {
+		if code, ok := gqlErr.Extensions["code"].(string); ok && strings.EqualFold(code, "UNAUTHORIZED") {
+			return true
+		}
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "unauthorized") ||
+		strings.Contains(msg, "permission") ||
+		strings.Contains(msg, "platform:limits:read") ||
+		strings.Contains(msg, "platform:owner_address:read")
 }
 
 func classify(err error) error {
@@ -268,15 +323,14 @@ func classify(err error) error {
 func classifyErrors(errs []error) error {
 	if len(errs) == 1 {
 		err := errs[0]
-		msg := err.Error()
-		if strings.Contains(msg, "platform:limits:read") || strings.Contains(msg, "platform:owner_address:read") {
+		if isPermissionError(err) {
 			return fmt.Errorf("%w: %w", ErrPermissionDenied, err)
 		}
 		return fmt.Errorf("fetch registry quotas: %w", err)
 	}
 
 	msg := joinErrors(errs)
-	if strings.Contains(msg, "platform:limits:read") || strings.Contains(msg, "platform:owner_address:read") {
+	if hasPermissionError(errs) {
 		return fmt.Errorf("%w: %s", ErrPermissionDenied, msg)
 	}
 	return fmt.Errorf("fetch registry quotas: %s", msg)

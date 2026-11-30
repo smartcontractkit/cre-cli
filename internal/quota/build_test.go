@@ -205,6 +205,77 @@ func TestBuild_OwnerAddressCaseInsensitive(t *testing.T) {
 	assert.Len(t, snapshot.Onchain[0].Owners[0].Families, 2)
 }
 
+func TestBuild_InvalidLimitsAreSkipped(t *testing.T) {
+	limits := &registryquotaclient.Quotas{
+		RegistryLimits: []registryquotaclient.ServiceUsageLimit{
+			{
+				QuotaKey:     string(quota.KeyPrivateWorkflow),
+				Dimensions:   dims(quota.DimensionRegistry, "private", quota.DimensionDonFamily, "zone-a"),
+				CurrentValue: amount(t, "1"),
+				TotalLimit:   registryquotaclient.Amount{},
+			},
+			usageLimit(t, string(quota.KeyPrivateWorkflow), "2", "3", dims(
+				quota.DimensionRegistry, "private",
+				quota.DimensionDonFamily, "zone-b",
+			)),
+			{
+				QuotaKey: string(quota.KeyOnchainWorkflow),
+				Dimensions: dims(
+					quota.DimensionRegistry, "ethereum-mainnet",
+					quota.DimensionRegistryAddress, registryAddress,
+					quota.DimensionOwner, ownerAddress,
+					quota.DimensionDonFamily, "zone-a",
+				),
+				CurrentValue: amount(t, "1"),
+				TotalLimit:   registryquotaclient.Amount{},
+			},
+			usageLimit(t, string(quota.KeyOnchainWorkflow), "2", "4", dims(
+				quota.DimensionRegistry, "ethereum-mainnet",
+				quota.DimensionRegistryAddress, registryAddress,
+				quota.DimensionOwner, ownerAddress,
+				quota.DimensionDonFamily, "zone-b",
+			)),
+		},
+		OwnerLimits: []registryquotaclient.ServiceUsageLimit{{
+			QuotaKey:     string(quota.KeyLinkedOwners),
+			Dimensions:   dims(),
+			CurrentValue: amount(t, "1"),
+			TotalLimit:   registryquotaclient.Amount{},
+		}},
+	}
+
+	snapshot := quota.Build("org-1", limits, registries(), nil)
+
+	assert.Len(t, snapshot.Warnings, 3, "one warning per skipped row")
+	assert.Nil(t, snapshot.Organization.LinkedKeys)
+	assert.Len(t, snapshot.Rows, 2, "only the valid private and on-chain rows remain")
+	require.NotNil(t, snapshot.Private)
+	require.Len(t, snapshot.Private.Families, 1)
+	assert.Equal(t, "zone-b", snapshot.Private.Families[0].Name)
+	require.Len(t, snapshot.Onchain, 1)
+	require.Len(t, snapshot.Onchain[0].Owners, 1)
+	require.Len(t, snapshot.Onchain[0].Owners[0].Families, 1)
+	assert.Equal(t, "zone-b", snapshot.Onchain[0].Owners[0].Families[0].Name)
+}
+
+func TestBuild_InvalidOnlyPrivateIsUnavailable(t *testing.T) {
+	limits := &registryquotaclient.Quotas{
+		RegistryLimits: []registryquotaclient.ServiceUsageLimit{{
+			QuotaKey:     string(quota.KeyPrivateWorkflow),
+			Dimensions:   dims(quota.DimensionRegistry, "private", quota.DimensionDonFamily, "zone-a"),
+			CurrentValue: amount(t, "1"),
+			TotalLimit:   registryquotaclient.Amount{},
+		}},
+	}
+
+	snapshot := quota.Build("org-1", limits, registries(), nil)
+
+	require.NotNil(t, snapshot.Private)
+	assert.Nil(t, snapshot.Private.Families)
+	assert.Len(t, snapshot.Warnings, 1)
+	assert.Empty(t, snapshot.Rows)
+}
+
 func TestStateFor(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -219,6 +290,8 @@ func TestStateFor(t *testing.T) {
 		{name: "near limit above 80 percent", current: "4.5", limit: "5", want: quota.StateNearLimit},
 		{name: "at limit", current: "5", limit: "5", want: quota.StateAtLimit},
 		{name: "over limit", current: "6", limit: "5", want: quota.StateOverLimit},
+		{name: "invalid current", limit: "5", want: quota.StateUnknown},
+		{name: "invalid limit", current: "1", limit: "", want: quota.StateUnknown},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -229,6 +302,11 @@ func TestStateFor(t *testing.T) {
 			assert.Equal(t, tt.want, quota.StateFor(current, *amount(t, tt.limit)))
 		})
 	}
+}
+
+func TestStateFor_InvalidCurrentAmount(t *testing.T) {
+	current := registryquotaclient.Amount{}
+	assert.Equal(t, quota.StateUnknown, quota.StateFor(&current, *amount(t, "5")))
 }
 
 func TestBuild_NilLimits(t *testing.T) {

@@ -182,6 +182,40 @@ func TestFailedQuotaKeys(t *testing.T) {
 	assert.Empty(t, registryquotaclient.FailedQuotaKeys(errors.New("connection refused")))
 }
 
+func TestFetch_InvalidAmountDoesNotFail(t *testing.T) {
+	data := `{"getRegistryQuotas": {
+	  "registryLimits": [
+	    {"quotaKey": "PerOrg.PrivateRegistry.WorkflowLimit",
+	      "dimensions": [{"key": "donFamily", "value": "zone-a"}], "currentValue": "1", "totalLimit": null},
+	    {"quotaKey": "PerOrg.PrivateRegistry.WorkflowLimit",
+	      "dimensions": [{"key": "donFamily", "value": "zone-b"}], "currentValue": "1", "totalLimit": "-1"},
+	    {"quotaKey": "PerOrg.PrivateRegistry.WorkflowLimit",
+	      "dimensions": [{"key": "donFamily", "value": "zone-c"}], "currentValue": "1", "totalLimit": "3"}
+	  ],
+	  "ownerLimits": []
+	}}`
+	quotas, err := registryquotaclient.Fetch(context.Background(), &fakeExecutor{data: data})
+	require.NoError(t, err)
+	require.Len(t, quotas.RegistryLimits, 3)
+	assert.False(t, quotas.RegistryLimits[0].TotalLimit.Valid())
+	assert.False(t, quotas.RegistryLimits[1].TotalLimit.Valid())
+	assert.True(t, quotas.RegistryLimits[2].TotalLimit.Valid())
+}
+
+func TestFetch_PermissionErrorWithEmptyData(t *testing.T) {
+	exec := &multiFakeExecutor{
+		data: `{"getRegistryQuotas": {"registryLimits": [], "ownerLimits": []}}`,
+		errs: []error{&graphqlclient.GraphQLError{
+			Message:    "quota PerOwner.OnchainRegistry.WorkflowLimit requires the platform:owner_address:read permission",
+			Path:       []any{"getRegistryQuotas", "registryLimits"},
+			Extensions: map[string]any{"code": "UNAUTHORIZED"},
+		}},
+	}
+
+	_, err := registryquotaclient.Fetch(context.Background(), exec)
+	require.ErrorIs(t, err, registryquotaclient.ErrPermissionDenied)
+}
+
 func TestFetch_Errors(t *testing.T) {
 	t.Run("missing permission", func(t *testing.T) {
 		_, err := registryquotaclient.Fetch(context.Background(), &fakeExecutor{
@@ -217,9 +251,11 @@ func TestAmount_JSON(t *testing.T) {
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"current": 12.5, "limit": 25}`, string(raw), "amounts are JSON numbers")
 
-	var bad registryquotaclient.Amount
-	require.ErrorContains(t, json.Unmarshal([]byte(`"not a number"`), &bad), "invalid quota amount")
-	require.ErrorContains(t, json.Unmarshal([]byte(`true`), &bad), "invalid quota amount")
+	for _, raw := range []string{`"not a number"`, `true`, `null`, `"-1"`} {
+		var bad registryquotaclient.Amount
+		require.NoError(t, json.Unmarshal([]byte(raw), &bad), raw)
+		assert.False(t, bad.Valid(), raw)
+	}
 }
 
 func TestAmount_Arithmetic(t *testing.T) {

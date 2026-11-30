@@ -424,6 +424,36 @@ func TestQuotas_UnavailableIsNotReportedAsEmpty(t *testing.T) {
 	assert.NotContains(t, stderr, "No quotas found for this environment")
 }
 
+func TestQuotas_InvalidLimitWarnsAndKeepsOtherRows(t *testing.T) {
+	data := `{"getRegistryQuotas": {
+	  "registryLimits": [
+	    {"quotaKey": "PerOrg.PrivateRegistry.WorkflowLimit",
+	      "dimensions": [{"key": "registry", "value": "private"}, {"key": "donFamily", "value": "zone-a"}],
+	      "currentValue": "1", "totalLimit": null},
+	    {"quotaKey": "PerOrg.PrivateRegistry.WorkflowLimit",
+	      "dimensions": [{"key": "registry", "value": "private"}, {"key": "donFamily", "value": "zone-b"}],
+	      "currentValue": "2", "totalLimit": "3"}
+	  ],
+	  "ownerLimits": []
+	}}`
+	stdout, stderr, err := run(t, &fakeExecutor{data: data}, quotas.ViewSummary, quotas.Options{}, "")
+	require.NoError(t, err)
+
+	assert.Contains(t, stdout, "zone-b")
+	assert.NotContains(t, stdout, "zone-a")
+	assert.Contains(t, stderr, "invalid limit")
+}
+
+func TestQuotas_PermissionErrorWithEmptyData(t *testing.T) {
+	exec := &fakeExecutor{
+		data: `{"getRegistryQuotas": {"registryLimits": [], "ownerLimits": []}}`,
+		errs: []error{errors.New("cre api error: quota PerOwner.OnchainRegistry.WorkflowLimit requires the platform:owner_address:read permission")},
+	}
+
+	_, _, err := run(t, exec, quotas.ViewSummary, quotas.Options{}, "")
+	require.ErrorIs(t, err, registryquotaclient.ErrPermissionDenied)
+}
+
 func TestQuotas_FetchErrors(t *testing.T) {
 	t.Run("permission denied", func(t *testing.T) {
 		_, _, err := run(t, &fakeExecutor{err: errors.New("cre api error: unauthorized: user does not have sufficient permissions. Requires one of: [platform:limits:read/cre platform:owner_address:read])")}, quotas.ViewSummary, quotas.Options{}, "")

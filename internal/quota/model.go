@@ -126,6 +126,9 @@ type Snapshot struct {
 	Organization Organization
 	Private      *PrivateRegistry
 	Onchain      []*OnchainRegistry
+	// Warnings reports rows the API sent with unusable values, such as a null or
+	// negative limit. The row is skipped, and the rest of the snapshot is kept.
+	Warnings []string
 }
 
 // Organization holds organization-level quotas.
