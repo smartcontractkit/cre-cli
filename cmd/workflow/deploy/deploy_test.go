@@ -19,6 +19,7 @@ import (
 
 	workflow_registry_v2_wrapper "github.com/smartcontractkit/chainlink-evm/gethwrappers/workflow/generated/workflow_registry_wrapper_v2"
 
+	cmdcommon "github.com/smartcontractkit/cre-cli/cmd/common"
 	"github.com/smartcontractkit/cre-cli/internal/testutil/chainsim"
 	"github.com/smartcontractkit/cre-cli/internal/validation"
 )
@@ -326,6 +327,39 @@ func TestResolveInputs_ConfigFlags(t *testing.T) {
 			assert.Equal(t, tt.expectedConfigPath, inputs.ConfigPath)
 		})
 	}
+}
+
+func TestDeployCommandNoMinifyFlag(t *testing.T) {
+	t.Parallel()
+
+	cmd := New(nil)
+	f := cmd.Flags().Lookup(cmdcommon.NoMinifyCLIFlag)
+	require.NotNil(t, f)
+	assert.Equal(t, "false", f.DefValue)
+}
+
+func TestResolveInputs_NoMinify(t *testing.T) {
+	t.Parallel()
+
+	simulatedEnvironment := chainsim.NewSimulatedEnvironment(t)
+	defer simulatedEnvironment.Close()
+
+	ctx, buf := simulatedEnvironment.NewRuntimeContextWithBufferedOutput()
+	h := newHandler(ctx, buf)
+
+	ctx.Settings = createTestSettings(
+		chainsim.TestAddress,
+		"eoa",
+		"test_workflow",
+		"testdata/basic_workflow/main.go",
+		"",
+	)
+	h.settings = ctx.Settings
+	ctx.Viper.Set(cmdcommon.NoMinifyCLIFlag, true)
+
+	inputs, err := h.ResolveInputs(ctx.Viper)
+	require.NoError(t, err)
+	assert.True(t, inputs.NoMinify)
 }
 
 func TestResolveInputs_WasmFlag(t *testing.T) {

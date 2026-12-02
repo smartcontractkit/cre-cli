@@ -43,6 +43,8 @@ type Inputs struct {
 	NonInteractive   bool
 	// SkipTypeChecks passes --skip-type-checks to cre-compile for TypeScript workflows.
 	SkipTypeChecks bool
+	// NoMinify passes --no-minify to cre-compile for TypeScript workflows.
+	NoMinify bool
 }
 
 func (i *Inputs) ResolveConfigURL(fallbackURL string) string {
@@ -110,6 +112,7 @@ func New(runtimeContext *runtime.Context) *cobra.Command {
 	deployCmd.Flags().Bool("no-config", false, "Deploy without a config file")
 	deployCmd.Flags().Bool("default-config", false, "Use the config path from workflow.yaml settings (default behavior)")
 	deployCmd.Flags().Bool(cmdcommon.SkipTypeChecksCLIFlag, false, "Skip TypeScript project typecheck during compilation (passes "+cmdcommon.SkipTypeChecksFlag+" to cre-compile)")
+	deployCmd.Flags().Bool(cmdcommon.NoMinifyCLIFlag, false, "Disable JS minification for TypeScript workflow builds (passes "+cmdcommon.NoMinifyFlag+" to cre-compile)")
 	deployCmd.MarkFlagsMutuallyExclusive("config", "no-config", "default-config")
 
 	return deployCmd
@@ -167,6 +170,7 @@ func (h *handler) ResolveInputs(v *viper.Viper) (Inputs, error) {
 		SkipConfirmation: v.GetBool(settings.Flags.SkipConfirmation.Name),
 		NonInteractive:   v.GetBool(settings.Flags.NonInteractive.Name),
 		SkipTypeChecks:   v.GetBool(cmdcommon.SkipTypeChecksCLIFlag),
+		NoMinify:         v.GetBool(cmdcommon.NoMinifyCLIFlag),
 	}
 
 	return inputs, nil

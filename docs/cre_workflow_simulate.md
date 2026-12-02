@@ -32,6 +32,7 @@ cre workflow simulate ./my-workflow
       --limits string                Production limits to enforce during simulation: 'default' for prod defaults, path to a limits JSON file (e.g. from 'cre workflow limits export'), or 'none' to disable (default "default")
       --listen                       Listen for HTTP requests, cron schedules or supported log triggers and run the simulator for each match
       --no-config                    Simulate without a config file
+      --no-minify                    Disable JS minification for TypeScript workflow builds (passes --no-minify to cre-compile)
       --skip-type-checks             Skip TypeScript project typecheck during compilation (passes --skip-type-checks to cre-compile)
       --solana-event-index int       Solana trigger event index (0-based, among 'Program data:' events in the tx) (default -1)
       --solana-tx-sig string         Solana trigger transaction signature (base58)

@@ -307,6 +307,10 @@ func TestHashCommandFlags(t *testing.T) {
 
 	f = cmd.Flags().Lookup("no-config")
 	require.NotNil(t, f, "no-config flag should exist")
+
+	f = cmd.Flags().Lookup(cmdcommon.NoMinifyCLIFlag)
+	require.NotNil(t, f, "no-minify flag should exist")
+	assert.Equal(t, "false", f.DefValue)
 }
 
 func TestResolveRegistryType(t *testing.T) {

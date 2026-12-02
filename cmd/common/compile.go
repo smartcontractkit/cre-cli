@@ -23,6 +23,10 @@ const (
 	SkipTypeChecksFlag = "--skip-type-checks"
 	// SkipTypeChecksCLIFlag is the Cobra/Viper flag name (no leading dashes).
 	SkipTypeChecksCLIFlag = "skip-type-checks"
+	// NoMinifyFlag is passed through to cre-compile for TypeScript workflows (matches @chainlink/cre-sdk).
+	NoMinifyFlag = "--no-minify"
+	// NoMinifyCLIFlag is the Cobra/Viper flag name (no leading dashes).
+	NoMinifyCLIFlag = "no-minify"
 )
 
 // WorkflowCompileOptions configures workflow compilation for CompileWorkflowToWasm.
@@ -31,6 +35,19 @@ type WorkflowCompileOptions struct {
 	StripSymbols bool
 	// SkipTypeChecks, when true, passes SkipTypeChecksFlag to cre-compile for TypeScript workflows.
 	SkipTypeChecks bool
+	// NoMinify, when true, passes NoMinifyFlag to cre-compile for TypeScript workflows.
+	NoMinify bool
+}
+
+func tsCompileArgs(mainFile, tmpPath string, opts WorkflowCompileOptions) []string {
+	args := []string{"cre-compile", mainFile, tmpPath}
+	if opts.SkipTypeChecks {
+		args = append(args, SkipTypeChecksFlag)
+	}
+	if opts.NoMinify {
+		args = append(args, NoMinifyFlag)
+	}
+	return args
 }
 
 // getBuildCmd returns a single step that builds the workflow and returns the WASM bytes.
@@ -38,10 +55,7 @@ func getBuildCmd(ctx context.Context, workflowRootFolder, mainFile, language str
 	tmpPath := filepath.Join(workflowRootFolder, ".cre_build_tmp.wasm")
 	switch language {
 	case constants.WorkflowLanguageTypeScript:
-		args := []string{"cre-compile", mainFile, tmpPath}
-		if opts.SkipTypeChecks {
-			args = append(args, SkipTypeChecksFlag)
-		}
+		args := tsCompileArgs(mainFile, tmpPath, opts)
 		cmd := exec.CommandContext(ctx, "bun", args...)
 		cmd.Dir = workflowRootFolder
 		return func() ([]byte, error) {
@@ -135,7 +149,8 @@ func getBuildCmd(ctx context.Context, workflowRootFolder, mainFile, language str
 // CompileWorkflowToWasm compiles the workflow at workflowPath and returns the WASM binary.
 // opts.StripSymbols: for Go builds, true strips debug symbols (deploy); false keeps them (simulate).
 // opts.SkipTypeChecks: for TypeScript, passes SkipTypeChecksFlag to cre-compile.
-// For custom Makefile WASM builds, StripSymbols and SkipTypeChecks have no effect.
+// opts.NoMinify: for TypeScript, passes NoMinifyFlag to cre-compile.
+// For custom Makefile WASM builds, StripSymbols, SkipTypeChecks, and NoMinify have no effect.
 func CompileWorkflowToWasm(ctx context.Context, workflowPath string, opts WorkflowCompileOptions) ([]byte, error) {
 	workflowRootFolder, workflowMainFile, err := WorkflowPathRootAndMain(workflowPath)
 	if err != nil {
