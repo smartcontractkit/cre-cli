@@ -23,6 +23,7 @@ cre workflow deploy ./my-workflow
       --default-config       Use the config path from workflow.yaml settings (default behavior)
   -h, --help                 help for deploy
       --no-config            Deploy without a config file
+      --no-minify            Disable JS minification for TypeScript workflow builds (passes --no-minify to cre-compile)
   -o, --output string        The output file for the compiled WASM binary encoded in base64 (default "./binary.wasm.br.b64")
   -l, --owner-label string   Label for the workflow owner (used during auto-link if owner is not already linked)
       --skip-type-checks     Skip TypeScript project typecheck during compilation (passes --skip-type-checks to cre-compile)

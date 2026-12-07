@@ -20,6 +20,7 @@ cre workflow build ./my-workflow
 
 ```
   -h, --help               help for build
+      --no-minify          Disable JS minification for TypeScript workflow builds (passes --no-minify to cre-compile)
   -o, --output string      Output file path for the compiled WASM binary (default: <workflow-folder>/binary.wasm)
       --skip-type-checks   Skip TypeScript project typecheck during compilation (passes --skip-type-checks to cre-compile)
 ```

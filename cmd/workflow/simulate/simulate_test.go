@@ -226,6 +226,34 @@ func TestSimulateResolveInputs_ConfigFlags(t *testing.T) {
 	}
 }
 
+func TestSimulateResolveInputs_NoMinify(t *testing.T) {
+	t.Parallel()
+
+	v := createSimulateTestViper(t)
+	v.Set(cmdcommon.NoMinifyCLIFlag, true)
+	creSettings := createSimulateTestSettings("test-workflow", "main.go", "")
+
+	runtimeCtx := &runtime.Context{
+		Logger:   testutil.NewTestLogger(),
+		Viper:    v,
+		Settings: creSettings,
+	}
+	h := newHandler(runtimeCtx)
+
+	inputs, err := h.ResolveInputs(v, creSettings)
+	require.NoError(t, err)
+	assert.True(t, inputs.NoMinify)
+}
+
+func TestSimulateCommandNoMinifyFlag(t *testing.T) {
+	t.Parallel()
+
+	cmd := New(nil)
+	f := cmd.Flags().Lookup(cmdcommon.NoMinifyCLIFlag)
+	require.NotNil(t, f)
+	assert.Equal(t, "false", f.DefValue)
+}
+
 func TestSimulateResolveInputs_WasmFlag(t *testing.T) {
 	t.Parallel()
 

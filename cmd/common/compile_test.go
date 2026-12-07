@@ -45,6 +45,41 @@ func TestFindMakefileRoot(t *testing.T) {
 	require.Equal(t, absDir, root)
 }
 
+func TestTSCompileArgs(t *testing.T) {
+	tests := []struct {
+		name string
+		opts WorkflowCompileOptions
+		want []string
+	}{
+		{
+			name: "no flags",
+			opts: WorkflowCompileOptions{},
+			want: []string{"cre-compile", "main.ts", "out.wasm"},
+		},
+		{
+			name: "skip type checks",
+			opts: WorkflowCompileOptions{SkipTypeChecks: true},
+			want: []string{"cre-compile", "main.ts", "out.wasm", SkipTypeChecksFlag},
+		},
+		{
+			name: "no minify",
+			opts: WorkflowCompileOptions{NoMinify: true},
+			want: []string{"cre-compile", "main.ts", "out.wasm", NoMinifyFlag},
+		},
+		{
+			name: "both flags",
+			opts: WorkflowCompileOptions{SkipTypeChecks: true, NoMinify: true},
+			want: []string{"cre-compile", "main.ts", "out.wasm", SkipTypeChecksFlag, NoMinifyFlag},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, tsCompileArgs("main.ts", "out.wasm", tt.opts))
+		})
+	}
+}
+
 func TestCompileWorkflowToWasm_Go_Success(t *testing.T) {
 	t.Run("basic_workflow", func(t *testing.T) {
 		path := deployTestdataPath("basic_workflow", "main.go")
@@ -119,7 +154,7 @@ func TestCompileWorkflowToWasm_TS_Success(t *testing.T) {
 	mainPath := filepath.Join(dir, "main.ts")
 	require.NoError(t, os.WriteFile(mainPath, []byte(`export async function main() { return "ok"; }
 `), 0600))
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{"name":"test","dependencies":{"@chainlink/cre-sdk":"^1.22.0"}}
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{"name":"test","dependencies":{"@chainlink/cre-sdk":"^1.24.0"}}
 `), 0600))
 	install := exec.Command("bun", "install")
 	install.Dir = dir
