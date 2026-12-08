@@ -47,7 +47,10 @@ type SolanaChainType struct {
 	stateAccounts map[uint64]solana.PublicKey
 }
 
-var _ chain.ChainType = (*SolanaChainType)(nil)
+var (
+	_ chain.ChainType          = (*SolanaChainType)(nil)
+	_ chain.ListeningChainType = (*SolanaChainType)(nil)
+)
 
 func (ct *SolanaChainType) Name() string                         { return string(corekeys.Solana) }
 func (ct *SolanaChainType) SupportedChains() []chain.ChainConfig { return SupportedChains }
@@ -193,8 +196,6 @@ func (ct *SolanaChainType) ResolveTriggerData(ctx context.Context, selector uint
 
 	sig := strings.TrimSpace(params.ChainTypeInputs[TriggerInputTxSig])
 	eventIndexStr := strings.TrimSpace(params.ChainTypeInputs[TriggerInputEventIndex])
-	// Unlike EVM, Solana has no live-listen fallback: --solana-tx-sig and
-	// --solana-event-index are always required for Solana log triggers.
 	if sig == "" || eventIndexStr == "" {
 		return nil, fmt.Errorf("--%s and --%s are required for Solana log triggers", TriggerInputTxSig, TriggerInputEventIndex)
 	}
@@ -215,6 +216,33 @@ func (ct *SolanaChainType) ResolveTriggerData(ctx context.Context, selector uint
 		}
 	}
 	return GetSolanaTriggerLogWithFilter(ctx, client, sig, eventIndex, filter)
+}
+
+// NewTriggerListener returns a listener that follows the trigger's program and
+// returns each new matching event (--listen).
+func (ct *SolanaChainType) NewTriggerListener(ctx context.Context, selector uint64, params chain.TriggerParams) (chain.TriggerListener, error) {
+	clientIface, ok := params.Clients[selector]
+	if !ok {
+		return nil, fmt.Errorf("no RPC configured for chain selector %d", selector)
+	}
+	client, ok := clientIface.(*solanarpc.Client)
+	if !ok {
+		return nil, fmt.Errorf("invalid client type for Solana chain selector %d", selector)
+	}
+	if strings.TrimSpace(params.ChainTypeInputs[TriggerInputTxSig]) != "" {
+		return nil, fmt.Errorf("--listen cannot be combined with --%s for Solana log triggers", TriggerInputTxSig)
+	}
+
+	filter, err := decodeLogTriggerConfig(params.TriggerPayload)
+	if err != nil {
+		return nil, fmt.Errorf("failed to decode Solana log trigger config: %w", err)
+	}
+	return NewSolanaLogTriggerListener(ctx, client, ListenConfig{
+		Selector:       selector,
+		Filter:         filter,
+		WorkflowName:   params.WorkflowName,
+		EventRateLimit: eventRateLimitFromLimits(params.Limits),
+	})
 }
 
 func (ct *SolanaChainType) RegisterCapabilities(ctx context.Context, cfg chain.CapabilityConfig) ([]services.Service, error) {

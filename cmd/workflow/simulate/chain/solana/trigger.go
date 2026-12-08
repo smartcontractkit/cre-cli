@@ -40,34 +40,20 @@ func getSolanaTriggerLogFromValues(ctx context.Context, client *solanarpc.Client
 		return nil, fmt.Errorf("invalid transaction signature %q: %w", sigStr, err)
 	}
 
-	maxVer := uint64(0)
-	res, err := client.GetTransaction(ctx, sig, &solanarpc.GetTransactionOpts{
-		Encoding:                       solana.EncodingBase64,
-		Commitment:                     solanarpc.CommitmentConfirmed,
-		MaxSupportedTransactionVersion: &maxVer,
-	})
+	res, err := fetchSolanaTransaction(ctx, client, sig)
 	if err != nil {
-		return nil, fmt.Errorf("failed to fetch transaction %s: %w", sigStr, err)
-	}
-	if res == nil || res.Meta == nil {
-		return nil, fmt.Errorf("transaction %s has no metadata (not confirmed?)", sigStr)
+		return nil, err
 	}
 	if res.Meta.Err != nil {
 		return nil, fmt.Errorf("transaction %s failed on-chain and emitted no usable events: %v", sigStr, res.Meta.Err)
 	}
 
+	events, err := transactionEvents(sig, res, filter)
+	if err != nil {
+		return nil, err
+	}
+
 	if filter.GetCpiFilterConfig() != nil {
-		if res.Transaction == nil {
-			return nil, fmt.Errorf("transaction %s has no transaction body", sigStr)
-		}
-		tx, err := res.Transaction.GetTransaction()
-		if err != nil {
-			return nil, fmt.Errorf("failed to decode transaction %s: %w", sigStr, err)
-		}
-		events, err := extractSolanaCPIEvents(tx, res.Meta, filter)
-		if err != nil {
-			return nil, err
-		}
 		if len(events) == 0 {
 			return nil, fmt.Errorf("transaction %s emitted no matching CPI events", sigStr)
 		}
@@ -77,10 +63,6 @@ func getSolanaTriggerLogFromValues(ctx context.Context, client *solanarpc.Client
 		return solanaEventToLog(events[eventIndex], sig, res, eventIndex)
 	}
 
-	events, err := parseAnchorEvents(res.Meta.LogMessages)
-	if err != nil {
-		return nil, err
-	}
 	if len(events) == 0 {
 		return nil, fmt.Errorf("transaction %s emitted no Anchor events ('Program data:' log lines)", sigStr)
 	}
@@ -89,6 +71,51 @@ func getSolanaTriggerLogFromValues(ctx context.Context, client *solanarpc.Client
 	}
 
 	return solanaEventToLog(events[eventIndex], sig, res, eventIndex)
+}
+
+// fetchSolanaTransaction fetches a transaction the way the replay path reads
+// it: base64 encoding, confirmed commitment, legacy and v0 messages. The
+// result always carries metadata; the caller decides what a failed
+// transaction means.
+func fetchSolanaTransaction(ctx context.Context, client *solanarpc.Client, sig solana.Signature) (*solanarpc.GetTransactionResult, error) {
+	maxVer := uint64(0)
+	res, err := client.GetTransaction(ctx, sig, &solanarpc.GetTransactionOpts{
+		Encoding:                       solana.EncodingBase64,
+		Commitment:                     solanarpc.CommitmentConfirmed,
+		MaxSupportedTransactionVersion: &maxVer,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch transaction %s: %w", sig, err)
+	}
+	if res == nil || res.Meta == nil {
+		return nil, fmt.Errorf("transaction %s has no metadata (not confirmed?)", sig)
+	}
+	return res, nil
+}
+
+// transactionEvents lists a fetched transaction's events in the order and
+// numbering --solana-event-index uses, so an event's position in the returned
+// slice is its event index:
+//
+//   - with a CpiFilterConfig, the CPI events chainlink-solana's CPI extractor
+//     finds for the filter;
+//   - otherwise, every program's "Program data:" lines, as
+//     logpoller.ParseProgramLogs reads them.
+//
+// The replay path and SolanaLogTriggerListener both number events through
+// this function.
+func transactionEvents(sig solana.Signature, res *solanarpc.GetTransactionResult, filter *solcap.FilterLogTriggerRequest) ([]anchorEvent, error) {
+	if filter.GetCpiFilterConfig() != nil {
+		if res.Transaction == nil {
+			return nil, fmt.Errorf("transaction %s has no transaction body", sig)
+		}
+		tx, err := res.Transaction.GetTransaction()
+		if err != nil {
+			return nil, fmt.Errorf("failed to decode transaction %s: %w", sig, err)
+		}
+		return extractSolanaCPIEvents(tx, res.Meta, filter)
+	}
+	return parseAnchorEvents(res.Meta.LogMessages)
 }
 
 func solanaEventToLog(ev anchorEvent, sig solana.Signature, res *solanarpc.GetTransactionResult, eventIndex uint64) (*solcap.Log, error) {
