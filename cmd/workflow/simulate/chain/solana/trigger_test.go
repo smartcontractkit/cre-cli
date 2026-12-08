@@ -387,9 +387,9 @@ func nestedLogs(program, other solana.PublicKey, otherEvent, event []byte) []str
 	}
 }
 
-func newTestListener(t *testing.T, m *mockSolanaRPC, filter *solcap.FilterLogTriggerRequest, mutate ...func(*ListenConfig)) *SolanaLogTriggerListener {
+func newTestListener(t *testing.T, m *mockSolanaRPC, filter *solcap.FilterLogTriggerRequest, mutate ...func(*WaitForLogConfig)) *SolanaLogTriggerListener {
 	t.Helper()
-	cfg := ListenConfig{Filter: filter, WorkflowName: "wf", PollInterval: 5 * time.Millisecond}
+	cfg := WaitForLogConfig{Filter: filter, WorkflowName: "wf", PollInterval: 10 * time.Millisecond}
 	for _, f := range mutate {
 		f(&cfg)
 	}
@@ -578,7 +578,7 @@ func TestSolanaListener_PagesThroughSignatures(t *testing.T) {
 	program := mustPubkey(t)
 	filter := &solcap.FilterLogTriggerRequest{Address: program.Bytes(), EventName: testEventName}
 	m.add(&mockTx{sig: randomSig(t)}) // the cursor
-	l := newTestListener(t, m, filter, func(c *ListenConfig) { c.SignaturePageLimit = 2 })
+	l := newTestListener(t, m, filter, func(c *WaitForLogConfig) { c.SignaturePageLimit = 2 })
 
 	var want [][]byte
 	for i := range 5 {
@@ -629,7 +629,7 @@ func TestSolanaListener_EventRateLimitDropsExcess(t *testing.T) {
 	m := newMockSolanaRPC(t)
 	program := mustPubkey(t)
 	filter := &solcap.FilterLogTriggerRequest{Address: program.Bytes(), EventName: testEventName}
-	l := newTestListener(t, m, filter, func(c *ListenConfig) {
+	l := newTestListener(t, m, filter, func(c *WaitForLogConfig) {
 		c.EventRateLimit = &config.Rate{Limit: rate.Every(time.Hour), Burst: 2}
 	})
 
@@ -661,7 +661,7 @@ func TestSolanaListener_RejectsUnsupportedFilters(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			_, err := NewSolanaLogTriggerListener(t.Context(), m.client(), ListenConfig{Filter: tt.filter})
+			_, err := NewSolanaLogTriggerListener(t.Context(), m.client(), WaitForLogConfig{Filter: tt.filter})
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), tt.errSub)
 		})

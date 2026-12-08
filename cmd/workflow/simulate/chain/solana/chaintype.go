@@ -237,7 +237,7 @@ func (ct *SolanaChainType) NewTriggerListener(ctx context.Context, selector uint
 	if err != nil {
 		return nil, fmt.Errorf("failed to decode Solana log trigger config: %w", err)
 	}
-	return NewSolanaLogTriggerListener(ctx, client, ListenConfig{
+	return NewSolanaLogTriggerListener(ctx, client, WaitForLogConfig{
 		Selector:       selector,
 		Filter:         filter,
 		WorkflowName:   params.WorkflowName,
