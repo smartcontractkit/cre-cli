@@ -111,6 +111,7 @@ func disableEngineLimits(cfg *cresettings.Workflows) {
 	maxDuration := settings.Setting[time.Duration]{DefaultValue: 24 * time.Hour}
 	maxGas := settings.Setting[uint64]{DefaultValue: math.MaxUint64}
 	maxGas32 := settings.Setting[uint32]{DefaultValue: math.MaxUint32}
+	maxLogEvents := settings.Setting[int]{DefaultValue: 100_000}
 
 	// Execution limits
 	cfg.ExecutionTimeout = maxDuration
@@ -138,7 +139,8 @@ func disableEngineLimits(cfg *cresettings.Workflows) {
 
 	// Log limits
 	cfg.LogLineLimit = maxSize
-	cfg.LogEventLimit = maxInt
+	// NOTE: LogEventLimit also sizes the engine's user log channel buffer, so MaxInt32 would allocate 16 GiB
+	cfg.LogEventLimit = maxLogEvents
 
 	// HTTPAction limits
 	cfg.HTTPAction.CallLimit = maxInt

@@ -172,6 +172,20 @@ func TestApplyEngineLimitsCopiesSupportedFieldsAndPreservesChainAllowed(t *testi
 	assert.True(t, cfg.ChainAllowed.Default.DefaultValue, "simulation should preserve allow-all ChainAllowed settings")
 }
 
+func TestDisableEngineLimitsKeepsLogEventLimitAllocatable(t *testing.T) {
+	t.Parallel()
+
+	defaults, err := DefaultLimits()
+	require.NoError(t, err)
+
+	cfg := cresettings.Default.PerWorkflow
+	disableEngineLimits(&cfg)
+
+	// The engine sizes its user log channel buffer from LogEventLimit
+	assert.Greater(t, cfg.LogEventLimit.DefaultValue, defaults.Workflows.LogEventLimit.DefaultValue)
+	assert.LessOrEqual(t, cfg.LogEventLimit.DefaultValue, 1<<20, "a larger limit preallocates a multi-MB channel buffer per execution")
+}
+
 func TestSimulationLimitsSummaryIncludesKeyLimitValues(t *testing.T) {
 	t.Parallel()
 
