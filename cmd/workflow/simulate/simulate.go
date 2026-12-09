@@ -512,18 +512,6 @@ func run(
 		registry.SetRegistryMetadata(&capreg.TestRegistryMetadata{})
 
 		srvcs := []services.Service{}
-		if cfg.EnableBilling {
-			billingLggr := lggr.Named("Fake_Billing_Client")
-			bs := simulator.NewBillingService(billingLggr)
-			err := bs.Start(ctx)
-			if err != nil {
-				setLifecycleErr(fmt.Errorf("failed to start billing service: %w", err))
-				return registry, srvcs
-			}
-
-			srvcs = append(srvcs, bs)
-		}
-
 		if cfg.EnableBeholder {
 			beholderLggr := lggr.Named("Beholder")
 			err := setupCustomBeholder(ctx, beholderLggr, verbosity, simLogger)
@@ -715,7 +703,6 @@ func run(
 		Finally:     emptyHook,
 	}).Run(hookCtx, inputs.WorkflowName, binary, config, secrets, simulator.RunnerConfig{
 		EnableBeholder: true,
-		EnableBilling:  false,
 		Lggr:           engineLog,
 		LifecycleHooks: v2.LifecycleHooks{
 			OnInitialized: func(err error) {
