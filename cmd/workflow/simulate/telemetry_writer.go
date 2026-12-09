@@ -3,24 +3,26 @@ package simulate
 import (
 	"encoding/base64"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"time"
 
 	"google.golang.org/protobuf/proto"
 
 	"github.com/smartcontractkit/chainlink-common/pkg/logger"
-	pb "github.com/smartcontractkit/chainlink-protos/workflows/go/events"
+	eventsv2 "github.com/smartcontractkit/chainlink-protos/workflows/go/v2"
 
 	"github.com/smartcontractkit/cre-cli/internal/ui"
 )
 
-// entity types for clarity and organization
+// entity types for clarity and organization. The workflow engine emits only v2 platform events;
+// the v1 equivalents (workflows.v1.*) are no longer sent.
 const (
-	entityUserLogs           = "workflows.v1.UserLogs"
-	entityWorkflowStarted    = "workflows.v1.WorkflowExecutionStarted"
-	entityWorkflowFinished   = "workflows.v1.WorkflowExecutionFinished"
-	entityCapabilityStarted  = "workflows.v1.CapabilityExecutionStarted"
-	entityCapabilityFinished = "workflows.v1.CapabilityExecutionFinished"
+	entityUserLogs           = "workflows.v2.WorkflowUserLog"
+	entityWorkflowStarted    = "workflows.v2.WorkflowExecutionStarted"
+	entityWorkflowFinished   = "workflows.v2.WorkflowExecutionFinished"
+	entityCapabilityStarted  = "workflows.v2.CapabilityExecutionStarted"
+	entityCapabilityFinished = "workflows.v2.CapabilityExecutionFinished"
 )
 
 // telemetryWriter is a custom writer that intercepts and parses beholder telemetry logs
@@ -158,7 +160,7 @@ func isBytesBody(bodyType string) bool {
 	return bodyType == "Bytes" || bodyType == "BYTESLICE"
 }
 
-// handleUserLogs processes UserLogs telemetry events
+// handleUserLogs processes a WorkflowUserLog telemetry event. The engine emits one event per log line.
 func (w *telemetryWriter) handleUserLogs(telLog TelemetryLog) {
 	if isBytesBody(telLog.Body.Type) && telLog.Body.Value != "" {
 		decoded, err := base64.StdEncoding.DecodeString(telLog.Body.Value)
@@ -167,14 +169,14 @@ func (w *telemetryWriter) handleUserLogs(telLog TelemetryLog) {
 			return
 		}
 
-		var userLogs pb.UserLogs
-		if err := proto.Unmarshal(decoded, &userLogs); err != nil {
-			w.lggr.Errorf("Failed to unmarshal UserLogs protobuf: %v", err)
+		var userLog eventsv2.WorkflowUserLog
+		if err := proto.Unmarshal(decoded, &userLog); err != nil {
+			w.lggr.Errorf("Failed to unmarshal WorkflowUserLog protobuf: %v", err)
 			return
 		}
 
-		// Format and display the user logs
-		w.formatUserLogs(&userLogs)
+		// Format and display the user log
+		w.printUserLog(userLog.Msg)
 	}
 }
 
@@ -189,7 +191,7 @@ func (w *telemetryWriter) handleWorkflowEvent(telLog TelemetryLog, eventType str
 
 		if eventType == "started" {
 			// Handle started event
-			var workflowEvent pb.WorkflowExecutionStarted
+			var workflowEvent eventsv2.WorkflowExecutionStarted
 			if err := proto.Unmarshal(decoded, &workflowEvent); err != nil {
 				w.lggr.Errorf("Failed to unmarshal workflow started event: %v", err)
 				return
@@ -202,20 +204,20 @@ func (w *telemetryWriter) handleWorkflowEvent(telLog TelemetryLog, eventType str
 				ui.Printf("  TriggerID: %s\n", workflowEvent.TriggerID)
 			}
 			// Display workflow metadata if available
-			w.simLogger.PrintWorkflowMetadata(workflowEvent.M)
+			w.printWorkflowMetadata(workflowEvent.Workflow, workflowEvent.WorkflowExecutionID)
 		} else {
 			// Handle finished event
-			var finishedEvent pb.WorkflowExecutionFinished
+			var finishedEvent eventsv2.WorkflowExecutionFinished
 			if err := proto.Unmarshal(decoded, &finishedEvent); err != nil {
 				w.lggr.Errorf("Failed to unmarshal workflow finished event: %v", err)
 				return
 			}
 			timestamp := FormatTimestamp(finishedEvent.Timestamp)
-			status := w.mapWorkflowStatus(finishedEvent.Status)
+			status := w.mapWorkflowStatus(workflowStatusName(finishedEvent.Status))
 			w.simLogger.PrintTimestampedLogWithStatus(timestamp, "WORKFLOW", "WorkflowExecutionFinished - Status: ", status)
 
 			// Display additional workflow metadata if available
-			w.simLogger.PrintWorkflowMetadata(finishedEvent.M)
+			w.printWorkflowMetadata(finishedEvent.Workflow, finishedEvent.WorkflowExecutionID)
 		}
 	}
 }
@@ -231,52 +233,85 @@ func (w *telemetryWriter) handleCapabilityEvent(telLog TelemetryLog, eventType s
 
 		if eventType == "started" {
 			// Handle started event
-			var capEvent pb.CapabilityExecutionStarted
+			var capEvent eventsv2.CapabilityExecutionStarted
 			if err := proto.Unmarshal(decoded, &capEvent); err != nil {
 				w.lggr.Errorf("Failed to unmarshal capability started event: %v", err)
 				return
 			}
 			timestamp := FormatTimestamp(capEvent.Timestamp)
 			capability := FormatCapability(capEvent.CapabilityID)
-			stepRef := FormatStepRef(capEvent.StepRef)
+			stepRef := FormatStepRef(strconv.Itoa(int(capEvent.StepRef)))
 			w.simLogger.PrintStepLog(timestamp, "SIMULATOR", stepRef, capability, "STARTED")
 		} else {
 			// Handle finished event
-			var finishedEvent pb.CapabilityExecutionFinished
+			var finishedEvent eventsv2.CapabilityExecutionFinished
 			if err := proto.Unmarshal(decoded, &finishedEvent); err != nil {
 				w.lggr.Errorf("Failed to unmarshal capability finished event: %v", err)
 				return
 			}
 			timestamp := FormatTimestamp(finishedEvent.Timestamp)
 			capability := FormatCapability(finishedEvent.CapabilityID)
-			status := MapCapabilityStatus(finishedEvent.Status)
+			status := MapCapabilityStatus(capabilityStatusName(finishedEvent.Status))
 			if status == "FAILED" || status == "ERRORED" {
 				w.failureEventReceived = true
 			}
-			stepRef := FormatStepRef(finishedEvent.StepRef)
+			stepRef := FormatStepRef(strconv.Itoa(int(finishedEvent.StepRef)))
 			w.simLogger.PrintStepLog(timestamp, "SIMULATOR", stepRef, capability, status)
 		}
 	}
 }
 
-// formatUserLogs formats and displays user logs in a readable way
-func (w *telemetryWriter) formatUserLogs(logs *pb.UserLogs) {
-	// Display each log line
-	for _, logLine := range logs.LogLines {
-		// Format the log message
-		level := GetLogLevel(logLine.Message)
-		msg := CleanLogMessage(logLine.Message)
-		levelStyle := GetStyle(level)
+// printUserLog formats and displays a single user log line in a readable way
+func (w *telemetryWriter) printUserLog(message string) {
+	// Format the log message
+	level := GetLogLevel(message)
+	msg := CleanLogMessage(message)
+	levelStyle := GetStyle(level)
 
-		// Highlight level keywords in the message
-		highlightedMsg := HighlightLogLevels(msg, levelStyle)
+	// Highlight level keywords in the message
+	highlightedMsg := HighlightLogLevels(msg, levelStyle)
 
-		// Always use current timestamp for consistency with other logs
-		w.simLogger.PrintTimestampedLog(time.Now().Format("2006-01-02T15:04:05Z"), "USER LOG", highlightedMsg, StyleBrightCyan)
-	}
+	// Always use current timestamp for consistency with other logs
+	w.simLogger.PrintTimestampedLog(time.Now().Format("2006-01-02T15:04:05Z"), "USER LOG", highlightedMsg, StyleBrightCyan)
 }
 
 // Helper functions for formatting
+
+// printWorkflowMetadata prints the workflow key and execution ID carried by a v2 event.
+func (w *telemetryWriter) printWorkflowMetadata(key *eventsv2.WorkflowKey, executionID string) {
+	if key != nil {
+		w.simLogger.PrintWorkflowMetadata(key)
+	}
+	if executionID != "" {
+		ui.Printf("  WorkflowExecutionID: %s\n", executionID)
+	}
+}
+
+// workflowStatusName maps a v2 execution status to the status names mapWorkflowStatus understands.
+// A succeeded execution is "completed" so that mapWorkflowStatus can still downgrade it to FAILED
+// when a failed capability event was seen.
+func workflowStatusName(status eventsv2.ExecutionStatus) string {
+	switch status {
+	case eventsv2.ExecutionStatus_EXECUTION_STATUS_SUCCEEDED:
+		return "completed"
+	case eventsv2.ExecutionStatus_EXECUTION_STATUS_FAILED:
+		return "failed"
+	default:
+		return "unknown"
+	}
+}
+
+// capabilityStatusName maps a v2 execution status to the status names MapCapabilityStatus understands.
+func capabilityStatusName(status eventsv2.ExecutionStatus) string {
+	switch status {
+	case eventsv2.ExecutionStatus_EXECUTION_STATUS_SUCCEEDED:
+		return "success"
+	case eventsv2.ExecutionStatus_EXECUTION_STATUS_FAILED:
+		return "failed"
+	default:
+		return "unknown"
+	}
+}
 
 // mapWorkflowStatus maps workflow status to display format (different from capability status)
 func (w *telemetryWriter) mapWorkflowStatus(status string) string {
