@@ -174,7 +174,7 @@ func newRootCommand() *cobra.Command {
 				return fmt.Errorf("failed to load environment details: %w", err)
 			}
 
-			if isLoadCredentials(cmd) {
+			if !IsLoginExempt(cmd) {
 				if showSpinner {
 					spinner.Update("Validating credentials...")
 				}
@@ -334,8 +334,11 @@ func newRootCommand() *cobra.Command {
 					}
 				}
 
+				// Login-exempt commands never load the user context, so a named
+				// deployment-registry cannot be resolved for them. None of them
+				// needs it unless they loaded credentials themselves above.
 				shouldResolveRegistry := true
-				if cmd.Name() == "hash" &&
+				if IsLoginExempt(cmd) &&
 					runtimeContext.TenantContext == nil &&
 					runtimeContext.Settings != nil &&
 					runtimeContext.Settings.Workflow.UserWorkflowSettings.DeploymentRegistry != "" {
@@ -603,10 +606,9 @@ func isLoadSettings(cmd *cobra.Command) bool {
 	return !exists
 }
 
-// LoginExemptCommands are excluded from credential loading/validation in
-// isLoadCredentials. They still get best-effort credentials via
-// TryAttachCredentials so telemetry keeps working.
-var LoginExemptCommands = map[string]struct{}{
+// loginExemptCommands never require a login, whatever their flags.
+// IsLoginExempt is the only reader; use it instead.
+var loginExemptCommands = map[string]struct{}{
 	"cre version":                  {},
 	"cre login":                    {},
 	"cre logout":                   {},
@@ -634,9 +636,26 @@ var LoginExemptCommands = map[string]struct{}{
 	"cre":                          {},
 }
 
-func isLoadCredentials(cmd *cobra.Command) bool {
-	_, exists := LoginExemptCommands[cmd.CommandPath()]
-	return !exists
+// IsLoginExempt reports whether cmd runs without credential loading and
+// validation. Exempt commands still get best-effort credentials via
+// TryAttachCredentials so telemetry keeps working.
+func IsLoginExempt(cmd *cobra.Command) bool {
+	if _, exempt := loginExemptCommands[cmd.CommandPath()]; exempt {
+		return true
+	}
+	return isLocalSimulation(cmd)
+}
+
+// isLocalSimulation reports whether cmd is a workflow simulation that never
+// leaves this machine. Without --broadcast, simulate runs the workflow in a
+// local engine and dry-runs chain writes, so it needs no CRE account. With
+// --broadcast it sends real transactions and keeps the login requirement.
+func isLocalSimulation(cmd *cobra.Command) bool {
+	if cmd.CommandPath() != "cre workflow simulate" {
+		return false
+	}
+	broadcast, _ := cmd.Flags().GetBool("broadcast")
+	return !broadcast
 }
 
 // isRegistryRPCCommand returns true for commands that interact with the workflow
