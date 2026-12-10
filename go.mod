@@ -45,7 +45,7 @@ require (
 	github.com/smartcontractkit/chainlink-testing-framework/seth v1.51.5
 	github.com/smartcontractkit/chainlink/deployment v0.0.0-20261209233809-0b15149864cc
 	github.com/smartcontractkit/chainlink/v2 v2.29.1-cre-beta.0.0.20261209233809-0b15149864cc
-	github.com/smartcontractkit/cre-sdk-go v1.22.1-capdev.1
+	github.com/smartcontractkit/cre-sdk-go v1.23.0
 	github.com/smartcontractkit/cre-sdk-go/capabilities/blockchain/evm v1.0.0-beta.21
 	github.com/smartcontractkit/cre-sdk-go/capabilities/blockchain/solana v0.2.0-beta.1
 	github.com/smartcontractkit/mcms v0.56.2
