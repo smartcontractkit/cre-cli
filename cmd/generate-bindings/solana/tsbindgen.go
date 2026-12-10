@@ -53,9 +53,8 @@ type tsField struct {
 }
 
 type tsEnumVariant struct {
-	Name       string
-	HasPayload bool
-	Fields     []tsField
+	Name   string
+	Fields []tsField
 }
 
 type tsTypeDef struct {
@@ -563,11 +562,16 @@ func (m *tsTypeMapper) mapTypeDef(def *idl.IdlTypeDef, tsName string) (*tsTypeDe
 				return nil, fmt.Errorf("type %q: enum variants %q and %q both map to %q", def.Name, prev, variant.Name, variantName)
 			}
 			seen[variantName] = variant.Name
-			mapped := tsEnumVariant{Name: variantName, HasPayload: variant.Fields.IsSome()}
+			mapped := tsEnumVariant{Name: variantName}
 			if out.IsDataEnum {
 				fields, err := m.mapEnumVariantFields(def.Name, variant)
 				if err != nil {
 					return nil, err
+				}
+				if len(fields) == 0 {
+					m.imports["getUnitCodec"] = true
+				} else {
+					m.imports["getStructCodec"] = true
 				}
 				mapped.Fields = fields
 			}
@@ -587,7 +591,7 @@ func (m *tsTypeMapper) mapTypeDef(def *idl.IdlTypeDef, tsName string) (*tsTypeDe
 			}
 		}
 		var err error
-		out.Fields, err = m.mapNamedFields(named, fmt.Sprintf("type %q", def.Name), def.Name, false)
+		out.Fields, err = m.mapNamedFields(named, fmt.Sprintf("type %q", def.Name), def.Name)
 		if err != nil {
 			return nil, err
 		}
@@ -600,16 +604,14 @@ func (m *tsTypeMapper) mapTypeDef(def *idl.IdlTypeDef, tsName string) (*tsTypeDe
 
 func (m *tsTypeMapper) mapEnumVariantFields(typeName string, variant idl.IdlEnumVariant) ([]tsField, error) {
 	if !variant.Fields.IsSome() {
-		m.imports["getUnitCodec"] = true
 		return nil, nil
 	}
 
-	m.imports["getStructCodec"] = true
 	label := fmt.Sprintf("type %q variant %q", typeName, variant.Name)
 	owner := typeName + "." + variant.Name
 	switch fields := variant.Fields.Unwrap().(type) {
 	case idl.IdlDefinedFieldsNamed:
-		return m.mapNamedFields(fields, label, owner, true)
+		return m.mapNamedFields(fields, label, owner)
 	case idl.IdlDefinedFieldsTuple:
 		m.imports["getTupleCodec"] = true
 		types := make([]string, 0, len(fields))
@@ -632,16 +634,13 @@ func (m *tsTypeMapper) mapEnumVariantFields(typeName string, variant idl.IdlEnum
 	}
 }
 
-func (m *tsTypeMapper) mapNamedFields(fields idl.IdlDefinedFieldsNamed, label, owner string, enumVariant bool) ([]tsField, error) {
+func (m *tsTypeMapper) mapNamedFields(fields idl.IdlDefinedFieldsNamed, label, owner string) ([]tsField, error) {
 	var result []tsField
 	seen := map[string]string{}
 	for _, field := range fields {
 		name := toCamelCase(field.Name)
 		if jsReservedWords[name] {
 			name += "_"
-		}
-		if enumVariant && name == "__kind" {
-			return nil, fmt.Errorf("%s: field %q is reserved for the enum discriminator", label, field.Name)
 		}
 		if !isValidJSIdentifier(name) {
 			return nil, fmt.Errorf("%s: field %q maps to invalid TypeScript identifier %q", label, field.Name, name)

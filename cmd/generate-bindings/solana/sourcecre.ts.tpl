@@ -80,11 +80,11 @@ export type {{.Name}} =
 
 export const {{.CodecConst}} = getDiscriminatedUnionCodec([
 {{- range .Variants}}
-  ['{{.Name}}', {{if .HasPayload}}getStructCodec([{{if .Fields}}
+  ['{{.Name}}', {{if .Fields}}getStructCodec([
 {{- range .Fields}}
     {{template "structCodecField" .}},
 {{- end}}
-  {{end}}]){{else}}getUnitCodec(){{end}}],
+  ]){{else}}getUnitCodec(){{end}}],
 {{- end}}
 ])
 {{- else}}
