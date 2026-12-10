@@ -42,8 +42,8 @@ require (
 	github.com/smartcontractkit/chainlink-solana/contracts v0.0.0-20260824161511-a7c0a2bf25a0
 	github.com/smartcontractkit/chainlink-stellar/capabilities v0.0.0-20261119202729-55f2a66a2864
 	github.com/smartcontractkit/chainlink-testing-framework/seth v1.51.5
-	github.com/smartcontractkit/chainlink/deployment v0.0.0-20261209211922-9b3cdf49f8f2
-	github.com/smartcontractkit/chainlink/v2 v2.29.1-cre-beta.0.0.20261209211922-9b3cdf49f8f2
+	github.com/smartcontractkit/chainlink/deployment v0.0.0-20261209233809-0b15149864cc
+	github.com/smartcontractkit/chainlink/v2 v2.29.1-cre-beta.0.0.20261209233809-0b15149864cc
 	github.com/smartcontractkit/cre-sdk-go v1.22.1-capdev.1
 	github.com/smartcontractkit/cre-sdk-go/capabilities/blockchain/evm v1.0.0-beta.20
 	github.com/smartcontractkit/cre-sdk-go/capabilities/blockchain/solana v0.2.0-beta.1

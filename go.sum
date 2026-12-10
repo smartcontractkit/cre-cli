@@ -1275,10 +1275,10 @@ github.com/smartcontractkit/chainlink-ton/cciplib v0.1.1-0.20260925185547-7ea74d
 github.com/smartcontractkit/chainlink-ton/cciplib v0.1.1-0.20260925185547-7ea74de84cb2/go.mod h1:b1RlsMpnirpBjDqZYRvZqD9NVwDuhRkWsX/+lrijkdU=
 github.com/smartcontractkit/chainlink-tron/relayer v0.0.11-0.20261013132128-58831cfe6302 h1:P9n78iQkXTWnbpyYDCI/MZ7is+s/b/Z+o0NG/rSyBPU=
 github.com/smartcontractkit/chainlink-tron/relayer v0.0.11-0.20261013132128-58831cfe6302/go.mod h1:u6jCOdMYI7QEZHMqh/Kt5zslk7xvieSlhSzbUUIGZEs=
-github.com/smartcontractkit/chainlink/deployment v0.0.0-20261209211922-9b3cdf49f8f2 h1:VbzSMjExwpAexvv1RVcb/IjByY8Hx1rh/a70UfhHpyU=
-github.com/smartcontractkit/chainlink/deployment v0.0.0-20261209211922-9b3cdf49f8f2/go.mod h1:xaX7XdHNH0Ao0VFgU2JvFwQ1tGXWMIpR3P1aK6xJn0A=
-github.com/smartcontractkit/chainlink/v2 v2.29.1-cre-beta.0.0.20261209211922-9b3cdf49f8f2 h1:rnWffrFhBDjgOJ04d2JodECnDBa/q0TtXtNWpJavpU4=
-github.com/smartcontractkit/chainlink/v2 v2.29.1-cre-beta.0.0.20261209211922-9b3cdf49f8f2/go.mod h1:iZbb1OsOI9EHz7wDBN16i1UxjCn6HuuPp/8YmA/04H0=
+github.com/smartcontractkit/chainlink/deployment v0.0.0-20261209233809-0b15149864cc h1:oUcue/MLVjk3YhAYRVnSzXKPBGkkyg3UWiOXmCMFf/U=
+github.com/smartcontractkit/chainlink/deployment v0.0.0-20261209233809-0b15149864cc/go.mod h1:xaX7XdHNH0Ao0VFgU2JvFwQ1tGXWMIpR3P1aK6xJn0A=
+github.com/smartcontractkit/chainlink/v2 v2.29.1-cre-beta.0.0.20261209233809-0b15149864cc h1:o0LiPmh6Ush3d8kV1IL3loWLKL1WRf5Fht3UFKf6XPw=
+github.com/smartcontractkit/chainlink/v2 v2.29.1-cre-beta.0.0.20261209233809-0b15149864cc/go.mod h1:iZbb1OsOI9EHz7wDBN16i1UxjCn6HuuPp/8YmA/04H0=
 github.com/smartcontractkit/cld-changesets v0.9.1-0.20261006140245-39c6e0739a44 h1:gIULzVW82w4b9xQKinMsvlmZthClJ2dPiJl0Dxu0qgk=
 github.com/smartcontractkit/cld-changesets v0.9.1-0.20261006140245-39c6e0739a44/go.mod h1:CBVCC1zCT80ArfHU+dDOvDeX/asiabOlLwtcmuGeMW8=
 github.com/smartcontractkit/cre-sdk-go v1.22.1-capdev.1 h1:mMMAFJ/uZJcGHYJdG7oghEJKb3LRLodI1nNykK7KSUc=
