@@ -1,9 +1,10 @@
 package main
 
 import (
-	"github.com/smartcontractkit/cre-cli/cmd/generate-bindings/solana"
 	"log"
 	"os"
+
+	"github.com/smartcontractkit/cre-cli/cmd/generate-bindings/solana"
 )
 
 func main() {
