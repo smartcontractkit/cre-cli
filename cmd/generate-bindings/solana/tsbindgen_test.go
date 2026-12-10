@@ -139,8 +139,10 @@ func TestGenerateBindingsTS_DataCarryingEnum(t *testing.T) {
 	assert.Contains(t, source, "__kind: 'Outcome'")
 	assert.Contains(t, source, "fields: [number]")
 	assert.Contains(t, source, "__kind: 'Void'")
-	assert.Contains(t, source, "getDiscriminatedUnionCodec(")
-	assert.Contains(t, source, "getTupleCodec([getU8Codec()])")
+	assert.Contains(t, source, `export const answerCodec = getDiscriminatedUnionCodec([
+  ['Outcome', getStructCodec([['fields', getTupleCodec([getU8Codec()])]])],
+  ['Void', getUnitCodec()],
+])`)
 	assert.Contains(t, source, "getNullableCodec(answerCodec)")
 }
 

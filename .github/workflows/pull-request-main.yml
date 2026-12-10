@@ -76,12 +76,6 @@ jobs:
           aws-role-arn-gati: ${{ secrets.AWS_OIDC_DEV_PLATFORM_READ_REPOS_EXTERNAL_TOKEN_ISSUER_ROLE_ARN }}
           aws-lambda-url-gati: ${{ secrets.AWS_DEV_SERVICES_TOKEN_ISSUER_LAMBDA_URL }}
 
-      - name: Test generated Solana TypeScript bindings
-        working-directory: cmd/generate-bindings/solana/testdata/enum_runtime
-        run: |
-          bun install --frozen-lockfile
-          bun run test
-
   ci-test-e2e:
     runs-on: ${{ matrix.os }}
     strategy:

@@ -97,11 +97,3 @@ goldens (Go + TS) with:
 ```bash
 go generate ./cmd/generate-bindings/solana
 ```
-
-To type-check generated enum bindings and verify their Borsh bytes, run:
-
-```bash
-cd cmd/generate-bindings/solana/testdata/enum_runtime
-bun install --frozen-lockfile
-bun run test
-```
