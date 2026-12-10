@@ -21,6 +21,7 @@ import (
 	generatebindings "github.com/smartcontractkit/cre-cli/cmd/generate-bindings"
 	"github.com/smartcontractkit/cre-cli/cmd/login"
 	"github.com/smartcontractkit/cre-cli/cmd/logout"
+	"github.com/smartcontractkit/cre-cli/cmd/quotas"
 	"github.com/smartcontractkit/cre-cli/cmd/registry"
 	"github.com/smartcontractkit/cre-cli/cmd/secrets"
 	"github.com/smartcontractkit/cre-cli/cmd/templates"
@@ -509,13 +510,13 @@ func newRootCommand() *cobra.Command {
 	updateCmd := update.New(runtimeContext)
 	templatesCmd := templates.New(runtimeContext)
 	registryCmd := registry.New(runtimeContext)
+	quotasCmd := quotas.New(runtimeContext)
 
 	secretsCmd.RunE = helpRunE
 	workflowCmd.RunE = helpRunE
 	executionCmd.RunE = helpRunE
 	accountCmd.RunE = helpRunE
 	templatesCmd.RunE = helpRunE
-	registryCmd.RunE = helpRunE
 
 	// Define groups (order controls display order)
 	rootCmd.AddGroup(&cobra.Group{ID: "getting-started", Title: "Getting Started"})
@@ -524,6 +525,7 @@ func newRootCommand() *cobra.Command {
 	rootCmd.AddGroup(&cobra.Group{ID: "execution", Title: "Execution"})
 	rootCmd.AddGroup(&cobra.Group{ID: "secret", Title: "Secret"})
 	rootCmd.AddGroup(&cobra.Group{ID: "registry", Title: "Registry"})
+	rootCmd.AddGroup(&cobra.Group{ID: "quotas", Title: "Quotas"})
 
 	initCmd.GroupID = "getting-started"
 	templatesCmd.GroupID = "getting-started"
@@ -537,6 +539,7 @@ func newRootCommand() *cobra.Command {
 	workflowCmd.GroupID = "workflow"
 	executionCmd.GroupID = "execution"
 	registryCmd.GroupID = "registry"
+	quotasCmd.GroupID = "quotas"
 
 	rootCmd.AddCommand(
 		initCmd,
@@ -549,6 +552,7 @@ func newRootCommand() *cobra.Command {
 		workflowCmd,
 		executionCmd,
 		registryCmd,
+		quotasCmd,
 		genBindingsCmd,
 		updateCmd,
 		templatesCmd,
@@ -596,6 +600,10 @@ func isLoadSettings(cmd *cobra.Command) bool {
 		"cre templates remove":          {},
 		"cre registry":                  {},
 		"cre registry list":             {},
+		"cre quotas":                    {},
+		"cre quotas org":                {},
+		"cre quotas registry":           {},
+		"cre quotas owners":             {},
 		"cre":                           {},
 	}
 
