@@ -583,26 +583,14 @@ func (m *tsTypeMapper) mapTypeDef(def *idl.IdlTypeDef, tsName string) (*tsTypeDe
 						}
 						v.CodecExpr = "getStructCodec([['fields', getTupleCodec([" + strings.Join(codecs, ", ") + "])]])"
 					case idl.IdlDefinedFieldsNamed:
-						seenFields := map[string]string{}
+						var err error
+						v.Fields, err = m.mapNamedFields(fields, fmt.Sprintf("type %q variant %q", def.Name, variant.Name), def.Name+"."+variant.Name, true)
+						if err != nil {
+							return nil, err
+						}
 						var codecs []string
-						for _, field := range fields {
-							name := toCamelCase(field.Name)
-							if jsReservedWords[name] {
-								name += "_"
-							}
-							if !isValidJSIdentifier(name) || name == "__kind" {
-								return nil, fmt.Errorf("type %q variant %q: field %q maps to invalid or reserved TypeScript identifier %q", def.Name, variant.Name, field.Name, name)
-							}
-							if prev, ok := seenFields[name]; ok {
-								return nil, fmt.Errorf("type %q variant %q: fields %q and %q both map to %q", def.Name, variant.Name, prev, field.Name, name)
-							}
-							seenFields[name] = field.Name
-							tsType, codec, err := m.mapType(field.Ty, fmt.Sprintf("%s.%s.%s", def.Name, variant.Name, field.Name))
-							if err != nil {
-								return nil, err
-							}
-							v.Fields = append(v.Fields, tsField{Name: name, TSType: tsType})
-							codecs = append(codecs, fmt.Sprintf("['%s', %s]", name, codec))
+						for _, field := range v.Fields {
+							codecs = append(codecs, fmt.Sprintf("['%s', %s]", field.Name, field.CodecExpr))
 						}
 						v.CodecExpr = "getStructCodec([" + strings.Join(codecs, ", ") + "])"
 					default:
@@ -625,31 +613,40 @@ func (m *tsTypeMapper) mapTypeDef(def *idl.IdlTypeDef, tsName string) (*tsTypeDe
 				return nil, fmt.Errorf("type %q: tuple struct fields are not supported by the TypeScript generator yet", def.Name)
 			}
 		}
-		seen := map[string]string{}
-		for _, field := range named {
-			fieldName := toCamelCase(field.Name)
-			if jsReservedWords[fieldName] {
-				fieldName += "_"
-			}
-			if !isValidJSIdentifier(fieldName) {
-				return nil, fmt.Errorf("type %q: field %q maps to invalid TypeScript identifier %q", def.Name, field.Name, fieldName)
-			}
-			if prev, exists := seen[fieldName]; exists {
-				return nil, fmt.Errorf("type %q: fields %q and %q both map to %q", def.Name, prev, field.Name, fieldName)
-			}
-			seen[fieldName] = field.Name
-
-			tsType, codecExpr, err := m.mapType(field.Ty, fmt.Sprintf("%s.%s", def.Name, field.Name))
-			if err != nil {
-				return nil, err
-			}
-			out.Fields = append(out.Fields, tsField{Name: fieldName, TSType: tsType, CodecExpr: codecExpr})
+		var err error
+		out.Fields, err = m.mapNamedFields(named, fmt.Sprintf("type %q", def.Name), def.Name, false)
+		if err != nil {
+			return nil, err
 		}
 		return out, nil
 
 	default:
 		return nil, fmt.Errorf("type %q: unsupported type definition kind %T", def.Name, def.Ty)
 	}
+}
+
+func (m *tsTypeMapper) mapNamedFields(fields idl.IdlDefinedFieldsNamed, label, owner string, enumVariant bool) ([]tsField, error) {
+	var result []tsField
+	seen := map[string]string{}
+	for _, field := range fields {
+		name := toCamelCase(field.Name)
+		if jsReservedWords[name] {
+			name += "_"
+		}
+		if !isValidJSIdentifier(name) || (enumVariant && name == "__kind") {
+			return nil, fmt.Errorf("%s: field %q maps to invalid TypeScript identifier %q", label, field.Name, name)
+		}
+		if prev, exists := seen[name]; exists {
+			return nil, fmt.Errorf("%s: fields %q and %q both map to %q", label, prev, field.Name, name)
+		}
+		seen[name] = field.Name
+		tsType, codec, err := m.mapType(field.Ty, owner+"."+field.Name)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, tsField{Name: name, TSType: tsType, CodecExpr: codec})
+	}
+	return result, nil
 }
 
 // mapType maps an Anchor IDL type to its TypeScript type and the
