@@ -134,7 +134,6 @@ func TestQuotas_Summary(t *testing.T) {
 		"On-chain registry ethereum-mainnet",
 		"0x1111...1111",
 		"4 / 3, over limit",
-		"Run `cre quotas owners` for per-owner limits.",
 	} {
 		assert.Contains(t, stdout, want)
 	}

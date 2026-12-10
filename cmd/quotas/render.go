@@ -64,11 +64,6 @@ func printSummary(snapshot quota.Snapshot) {
 		ui.Warning("No quotas found for this environment")
 		ui.Line()
 	}
-
-	if len(snapshot.Onchain) > 0 {
-		ui.Dim("Run `cre quotas owners` for per-owner limits.")
-		ui.Line()
-	}
 }
 
 func printSummaryPrivate(registry *quota.PrivateRegistry, indent string) {
