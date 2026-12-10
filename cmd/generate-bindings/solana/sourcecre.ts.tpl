@@ -69,6 +69,18 @@ const expectDiscriminator = (label: string, expected: Uint8Array, data: Uint8Arr
 {{- end}}
 {{range .Types}}
 {{- if .IsEnum}}
+{{- if .IsDataEnum}}
+export type {{.Name}} =
+{{- range .Variants}}
+  | { __kind: '{{.Name}}'{{if .Tuple}}; fields: [{{range $i, $f := .Fields}}{{if $i}}, {{end}}{{$f.TSType}}{{end}}]{{else}}{{range .Fields}}; {{.Name}}: {{.TSType}}{{end}}{{end}} }
+{{- end}}
+
+export const {{.CodecConst}} = getDiscriminatedUnionCodec([
+{{- range .Variants}}
+  ['{{.Name}}', {{.CodecExpr}}],
+{{- end}}
+])
+{{- else}}
 export enum {{.Name}} {
 {{- range $i, $v := .Variants}}
   {{$v.Name}} = {{$i}},
@@ -76,6 +88,7 @@ export enum {{.Name}} {
 }
 
 export const {{.CodecConst}} = getEnumCodec({{.Name}})
+{{- end}}
 {{- else}}
 {{- if .Fields}}
 export type {{.Name}} = {

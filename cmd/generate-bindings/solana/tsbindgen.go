@@ -53,13 +53,17 @@ type tsField struct {
 }
 
 type tsEnumVariant struct {
-	Name string
+	Name      string
+	Fields    []tsField
+	Tuple     bool
+	CodecExpr string
 }
 
 type tsTypeDef struct {
 	Name       string // PascalCase TS type name
 	CodecConst string // e.g. userDataCodec
 	IsEnum     bool
+	IsDataEnum bool
 	Fields     []tsField
 	Variants   []tsEnumVariant
 }
@@ -467,8 +471,22 @@ func definedRefsOfTypeDef(def *idl.IdlTypeDef) ([]string, error) {
 			return nil, fmt.Errorf("type %q: tuple struct fields are not supported by the TypeScript generator yet", def.Name)
 		}
 	case *idl.IdlTypeDefTyEnum:
-		if !ty.IsAllSimple() {
-			return nil, fmt.Errorf("type %q: data-carrying enums are not supported by the TypeScript generator yet (only scalar enums)", def.Name)
+		for _, variant := range ty.Variants {
+			if !variant.Fields.IsSome() {
+				continue
+			}
+			switch fields := variant.Fields.Unwrap().(type) {
+			case idl.IdlDefinedFieldsNamed:
+				for _, field := range fields {
+					walk(field.Ty)
+				}
+			case idl.IdlDefinedFieldsTuple:
+				for _, field := range fields {
+					walk(field)
+				}
+			default:
+				return nil, fmt.Errorf("type %q variant %q: unsupported fields", def.Name, variant.Name)
+			}
 		}
 	default:
 		return nil, fmt.Errorf("type %q: unsupported type definition kind %T", def.Name, def.Ty)
@@ -530,9 +548,12 @@ func (m *tsTypeMapper) mapTypeDef(def *idl.IdlTypeDef, tsName string) (*tsTypeDe
 
 	switch ty := def.Ty.(type) {
 	case *idl.IdlTypeDefTyEnum:
-		// definedRefsOfTypeDef already rejected data-carrying enums.
-		m.imports["getEnumCodec"] = true
-		out := &tsTypeDef{Name: tsName, CodecConst: codecConst, IsEnum: true}
+		out := &tsTypeDef{Name: tsName, CodecConst: codecConst, IsEnum: true, IsDataEnum: !ty.IsAllSimple()}
+		if out.IsDataEnum {
+			m.imports["getDiscriminatedUnionCodec"] = true
+		} else {
+			m.imports["getEnumCodec"] = true
+		}
 		seen := map[string]string{}
 		for _, variant := range ty.Variants {
 			variantName := toPascalCase(variant.Name)
@@ -540,7 +561,56 @@ func (m *tsTypeMapper) mapTypeDef(def *idl.IdlTypeDef, tsName string) (*tsTypeDe
 				return nil, fmt.Errorf("type %q: enum variants %q and %q both map to %q", def.Name, prev, variant.Name, variantName)
 			}
 			seen[variantName] = variant.Name
-			out.Variants = append(out.Variants, tsEnumVariant{Name: variantName})
+			v := tsEnumVariant{Name: variantName}
+			if out.IsDataEnum {
+				if !variant.Fields.IsSome() {
+					m.imports["getUnitCodec"] = true
+					v.CodecExpr = "getUnitCodec()"
+				} else {
+					m.imports["getStructCodec"] = true
+					switch fields := variant.Fields.Unwrap().(type) {
+					case idl.IdlDefinedFieldsTuple:
+						v.Tuple = true
+						m.imports["getTupleCodec"] = true
+						var codecs []string
+						for i, field := range fields {
+							tsType, codec, err := m.mapType(field, fmt.Sprintf("%s.%s[%d]", def.Name, variant.Name, i))
+							if err != nil {
+								return nil, err
+							}
+							v.Fields = append(v.Fields, tsField{TSType: tsType})
+							codecs = append(codecs, codec)
+						}
+						v.CodecExpr = "getStructCodec([['fields', getTupleCodec([" + strings.Join(codecs, ", ") + "])]])"
+					case idl.IdlDefinedFieldsNamed:
+						seenFields := map[string]string{}
+						var codecs []string
+						for _, field := range fields {
+							name := toCamelCase(field.Name)
+							if jsReservedWords[name] {
+								name += "_"
+							}
+							if !isValidJSIdentifier(name) || name == "__kind" {
+								return nil, fmt.Errorf("type %q variant %q: field %q maps to invalid or reserved TypeScript identifier %q", def.Name, variant.Name, field.Name, name)
+							}
+							if prev, ok := seenFields[name]; ok {
+								return nil, fmt.Errorf("type %q variant %q: fields %q and %q both map to %q", def.Name, variant.Name, prev, field.Name, name)
+							}
+							seenFields[name] = field.Name
+							tsType, codec, err := m.mapType(field.Ty, fmt.Sprintf("%s.%s.%s", def.Name, variant.Name, field.Name))
+							if err != nil {
+								return nil, err
+							}
+							v.Fields = append(v.Fields, tsField{Name: name, TSType: tsType})
+							codecs = append(codecs, fmt.Sprintf("['%s', %s]", name, codec))
+						}
+						v.CodecExpr = "getStructCodec([" + strings.Join(codecs, ", ") + "])"
+					default:
+						return nil, fmt.Errorf("type %q variant %q: unsupported fields", def.Name, variant.Name)
+					}
+				}
+			}
+			out.Variants = append(out.Variants, v)
 		}
 		return out, nil
 

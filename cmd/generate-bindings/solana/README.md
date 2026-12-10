@@ -77,9 +77,15 @@ report request: EncoderName="solana", SigningAlgo="ecdsa", HashingAlgo="keccak25
 | option\<T\> | T \| null | `getNullableCodec(inner)` |
 | defined struct | type ref | generated codec const |
 | enum (scalar) | TS enum | `getEnumCodec(Enum)` (u8 tag) |
+| enum (data-carrying) | discriminated union | `getDiscriminatedUnionCodec` (u8 tag) |
+
+Data-carrying enums use Codama's `__kind` convention: tuple variant values
+use `fields`, named variant values expose their fields directly, and empty
+variants contain only `__kind`. For example, `Outcome(u8)` is represented as
+`{ __kind: 'Outcome', fields: [42] }`. Variants are encoded in IDL order.
 
 Unsupported types **fail loudly** at generation time (never silently
-mis-encode): `u256`/`i256`, `COption`, data-carrying enums, tuple structs,
+mis-encode): `u256`/`i256`, `COption`, tuple structs,
 generics, cyclic type references.
 
 ## Tests
@@ -90,4 +96,11 @@ goldens (Go + TS) with:
 
 ```bash
 go generate ./cmd/generate-bindings/solana
+```
+
+To type-check generated enum bindings and verify their Borsh bytes, run from
+the repository root (requires Node.js and npm):
+
+```bash
+cmd/generate-bindings/solana/testdata/enum_runtime/test.sh
 ```
