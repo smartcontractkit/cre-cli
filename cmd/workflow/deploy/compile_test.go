@@ -289,6 +289,7 @@ func assertCompileOutputMatchesUnderlying(t *testing.T, simulatedEnvironment *ch
 	wasm, err := cmdcommon.CompileWorkflowToWasm(context.Background(), inputs.WorkflowPath, cmdcommon.WorkflowCompileOptions{
 		StripSymbols:   true,
 		SkipTypeChecks: inputs.SkipTypeChecks,
+		NoMinify:       inputs.NoMinify,
 	})
 	require.NoError(t, err)
 	compressed, err := cmdcommon.CompressBrotli(wasm)

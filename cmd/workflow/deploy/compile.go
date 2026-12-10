@@ -74,6 +74,7 @@ func (h *handler) Compile(ctx context.Context) error {
 	wasmFile, err = cmdcommon.CompileWorkflowToWasm(ctx, resolvedWorkflowPath, cmdcommon.WorkflowCompileOptions{
 		StripSymbols:   true,
 		SkipTypeChecks: h.inputs.SkipTypeChecks,
+		NoMinify:       h.inputs.NoMinify,
 	})
 	if err != nil {
 		ui.Error("Build failed:")

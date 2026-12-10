@@ -182,9 +182,10 @@ func makefileContent(workflowDir, lang string, mainFile string) (string, error) 
 
 func makefileContentTS(_, mainFile string) (string, error) {
 	return fmt.Sprintf(`# Append %s after wasm/workflow.wasm to skip TypeScript typecheck (not recommended for production).
+# Append %s after wasm/workflow.wasm to disable JS minification (debugging only).
 .PHONY: build
 
 build:
 	bun cre-compile %s wasm/workflow.wasm
-`, cmdcommon.SkipTypeChecksFlag, mainFile), nil
+`, cmdcommon.SkipTypeChecksFlag, cmdcommon.NoMinifyFlag, mainFile), nil
 }

@@ -81,6 +81,14 @@ func TestBuildCommandSkipTypeChecksFlag(t *testing.T) {
 	assert.Equal(t, "false", f.DefValue)
 }
 
+func TestBuildCommandNoMinifyFlag(t *testing.T) {
+	t.Parallel()
+	cmd := New(nil)
+	f := cmd.Flags().Lookup(cmdcommon.NoMinifyCLIFlag)
+	require.NotNil(t, f)
+	assert.Equal(t, "false", f.DefValue)
+}
+
 func TestBuildMissingWorkflowYAML(t *testing.T) {
 	t.Parallel()
 	tmpDir := t.TempDir()
