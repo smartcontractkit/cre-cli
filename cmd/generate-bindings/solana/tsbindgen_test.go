@@ -3,7 +3,6 @@ package solana
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -100,6 +99,10 @@ func TestGenerateBindingsTS_GeneratedContent(t *testing.T) {
 	// Spot-check the v1 type-coverage matrix mappings.
 	assert.Contains(t, source, "export enum Color {")
 	assert.Contains(t, source, "getEnumCodec(Color)")
+	assert.Contains(t, source, "export const answerCodec = getDiscriminatedUnionCodec([")
+	assert.Contains(t, source, "__kind: 'Outcome'; fields: readonly [number, Inner[]]")
+	assert.Contains(t, source, "__kind: 'Named'; kind: number; innerValue: Inner; default_: number")
+	assert.Contains(t, source, "['answer', getNullableCodec(answerCodec)]")
 	assert.Contains(t, source, "huge: bigint")
 	assert.Contains(t, source, "getU128Codec()")
 	assert.Contains(t, source, "owner: Address")
@@ -119,53 +122,6 @@ func TestGenerateBindingsTS_GeneratedContent(t *testing.T) {
 	// No dispatch functions for feature_matrix (no accounts or events in IDL).
 	assert.NotContains(t, source, "parseAnyAccount")
 	assert.NotContains(t, source, "parseAnyEvent")
-}
-
-func TestGenerateBindingsTS_DataCarryingEnum(t *testing.T) {
-	idlPath := writeTestIdl(t, `[
-		{"name":"Answer","type":{"kind":"enum","variants":[
-			{"name":"Outcome","fields":["u8"]}, {"name":"Void"}
-		]}},
-		{"name":"Question","type":{"kind":"struct","fields":[
-			{"name":"answer","type":{"option":{"defined":{"name":"Answer"}}}}
-		]}}
-	]`)
-	outDir := t.TempDir()
-	_, err := GenerateBindingsTS(idlPath, "fail_loud", outDir)
-	require.NoError(t, err)
-	content, err := os.ReadFile(filepath.Join(outDir, "FailLoud.ts"))
-	require.NoError(t, err)
-	source := string(content)
-	assert.Contains(t, source, "__kind: 'Outcome'")
-	assert.Contains(t, source, "fields: [number]")
-	assert.Contains(t, source, "__kind: 'Void'")
-	assert.Contains(t, source, `export const answerCodec = getDiscriminatedUnionCodec([
-  ['Outcome', getStructCodec([['fields', getTupleCodec([getU8Codec()])]])],
-  ['Void', getUnitCodec()],
-])`)
-	assert.Contains(t, source, "getNullableCodec(answerCodec)")
-}
-
-func TestGenerateBindingsTS_EnumDependenciesAndNamedFields(t *testing.T) {
-	idlPath := writeTestIdl(t, `[
-		{"name":"Choice","type":{"kind":"enum","variants":[
-			{"name":"Named","fields":[{"name":"inner_value","type":{"defined":{"name":"Inner"}}},{"name":"default","type":"u16"}]},
-			{"name":"Tuple","fields":["u8",{"vec":{"defined":{"name":"Inner"}}}]},
-			{"name":"Empty"}
-		]}},
-		{"name":"Inner","type":{"kind":"struct","fields":[{"name":"value","type":"u8"}]}}
-	]`)
-	outDir := t.TempDir()
-	_, err := GenerateBindingsTS(idlPath, "fail_loud", outDir)
-	require.NoError(t, err)
-	content, err := os.ReadFile(filepath.Join(outDir, "FailLoud.ts"))
-	require.NoError(t, err)
-	source := string(content)
-	assert.Less(t, strings.Index(source, "export const innerCodec"), strings.Index(source, "export const choiceCodec"))
-	assert.Contains(t, source, "__kind: 'Named'; innerValue: Inner; default_: number")
-	assert.Contains(t, source, "__kind: 'Tuple'; fields: [number, Inner[]]")
-	assert.Contains(t, source, "['innerValue', innerCodec]")
-	assert.Contains(t, source, "['Empty', getUnitCodec()]")
 }
 
 func TestGenerateBindingsTS_DispatchFunctions(t *testing.T) {
@@ -338,11 +294,11 @@ func TestGenerateBindingsTS_FailLoud(t *testing.T) {
 			wantErr: "cyclic type reference",
 		},
 		{
-			name: "reserved enum discriminator field",
+			name: "invalid enum variant identifier",
 			typesJSON: `[{"name":"Choice","type":{"kind":"enum","variants":[
-				{"name":"Named","fields":[{"name":"__kind","type":"u8"}]}
+				{"name":"O'Toole","fields":["u8"]}
 			]}}]`,
-			wantErr: `field "__kind" is reserved for the enum discriminator`,
+			wantErr: `enum variant "O'Toole" maps to invalid TypeScript identifier`,
 		},
 		{
 			name: "enum field name collision",

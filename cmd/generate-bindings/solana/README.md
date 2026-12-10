@@ -79,9 +79,9 @@ report request: EncoderName="solana", SigningAlgo="ecdsa", HashingAlgo="keccak25
 | enum (scalar) | TS enum | `getEnumCodec(Enum)` (u8 tag) |
 | enum (data-carrying) | discriminated union | `getDiscriminatedUnionCodec` (u8 tag) |
 
-Data-carrying enums use Codama's `__kind` convention: tuple variant values
-use `fields`, named variant values expose their fields directly, and empty
-variants contain only `__kind`. For example, `Outcome(u8)` is represented as
+Data-carrying enums use Codama's `__kind` convention. Tuple variants expose a
+readonly tuple in `fields`, named variants expose their fields directly, and
+empty variants contain only `__kind`. For example, `Outcome(u8)` is represented as
 `{ __kind: 'Outcome', fields: [42] }`. Variants are encoded in IDL order.
 
 Unsupported types **fail loudly** at generation time (never silently

@@ -53,10 +53,9 @@ type tsField struct {
 }
 
 type tsEnumVariant struct {
-	Name      string
-	Fields    []tsField
-	Tuple     bool
-	CodecExpr string
+	Name       string
+	HasPayload bool
+	Fields     []tsField
 }
 
 type tsTypeDef struct {
@@ -557,48 +556,22 @@ func (m *tsTypeMapper) mapTypeDef(def *idl.IdlTypeDef, tsName string) (*tsTypeDe
 		seen := map[string]string{}
 		for _, variant := range ty.Variants {
 			variantName := toPascalCase(variant.Name)
+			if !isValidJSIdentifier(variantName) {
+				return nil, fmt.Errorf("type %q: enum variant %q maps to invalid TypeScript identifier %q", def.Name, variant.Name, variantName)
+			}
 			if prev, exists := seen[variantName]; exists {
 				return nil, fmt.Errorf("type %q: enum variants %q and %q both map to %q", def.Name, prev, variant.Name, variantName)
 			}
 			seen[variantName] = variant.Name
-			v := tsEnumVariant{Name: variantName}
+			mapped := tsEnumVariant{Name: variantName, HasPayload: variant.Fields.IsSome()}
 			if out.IsDataEnum {
-				if !variant.Fields.IsSome() {
-					m.imports["getUnitCodec"] = true
-					v.CodecExpr = "getUnitCodec()"
-				} else {
-					m.imports["getStructCodec"] = true
-					switch fields := variant.Fields.Unwrap().(type) {
-					case idl.IdlDefinedFieldsTuple:
-						v.Tuple = true
-						m.imports["getTupleCodec"] = true
-						var codecs []string
-						for i, field := range fields {
-							tsType, codec, err := m.mapType(field, fmt.Sprintf("%s.%s[%d]", def.Name, variant.Name, i))
-							if err != nil {
-								return nil, err
-							}
-							v.Fields = append(v.Fields, tsField{TSType: tsType})
-							codecs = append(codecs, codec)
-						}
-						v.CodecExpr = "getStructCodec([['fields', getTupleCodec([" + strings.Join(codecs, ", ") + "])]])"
-					case idl.IdlDefinedFieldsNamed:
-						var err error
-						v.Fields, err = m.mapNamedFields(fields, fmt.Sprintf("type %q variant %q", def.Name, variant.Name), def.Name+"."+variant.Name, true)
-						if err != nil {
-							return nil, err
-						}
-						var codecs []string
-						for _, field := range v.Fields {
-							codecs = append(codecs, fmt.Sprintf("['%s', %s]", field.Name, field.CodecExpr))
-						}
-						v.CodecExpr = "getStructCodec([" + strings.Join(codecs, ", ") + "])"
-					default:
-						return nil, fmt.Errorf("type %q variant %q: unsupported fields", def.Name, variant.Name)
-					}
+				fields, err := m.mapEnumVariantFields(def.Name, variant)
+				if err != nil {
+					return nil, err
 				}
+				mapped.Fields = fields
 			}
-			out.Variants = append(out.Variants, v)
+			out.Variants = append(out.Variants, mapped)
 		}
 		return out, nil
 
@@ -625,6 +598,40 @@ func (m *tsTypeMapper) mapTypeDef(def *idl.IdlTypeDef, tsName string) (*tsTypeDe
 	}
 }
 
+func (m *tsTypeMapper) mapEnumVariantFields(typeName string, variant idl.IdlEnumVariant) ([]tsField, error) {
+	if !variant.Fields.IsSome() {
+		m.imports["getUnitCodec"] = true
+		return nil, nil
+	}
+
+	m.imports["getStructCodec"] = true
+	label := fmt.Sprintf("type %q variant %q", typeName, variant.Name)
+	owner := typeName + "." + variant.Name
+	switch fields := variant.Fields.Unwrap().(type) {
+	case idl.IdlDefinedFieldsNamed:
+		return m.mapNamedFields(fields, label, owner, true)
+	case idl.IdlDefinedFieldsTuple:
+		m.imports["getTupleCodec"] = true
+		types := make([]string, 0, len(fields))
+		codecs := make([]string, 0, len(fields))
+		for i, field := range fields {
+			tsType, codec, err := m.mapType(field, fmt.Sprintf("%s[%d]", owner, i))
+			if err != nil {
+				return nil, err
+			}
+			types = append(types, tsType)
+			codecs = append(codecs, codec)
+		}
+		return []tsField{{
+			Name:      "fields",
+			TSType:    "readonly [" + strings.Join(types, ", ") + "]",
+			CodecExpr: "getTupleCodec([" + strings.Join(codecs, ", ") + "])",
+		}}, nil
+	default:
+		return nil, fmt.Errorf("%s: unsupported fields", label)
+	}
+}
+
 func (m *tsTypeMapper) mapNamedFields(fields idl.IdlDefinedFieldsNamed, label, owner string, enumVariant bool) ([]tsField, error) {
 	var result []tsField
 	seen := map[string]string{}
@@ -633,7 +640,7 @@ func (m *tsTypeMapper) mapNamedFields(fields idl.IdlDefinedFieldsNamed, label, o
 		if jsReservedWords[name] {
 			name += "_"
 		}
-		if enumVariant && (field.Name == "__kind" || name == "__kind") {
+		if enumVariant && name == "__kind" {
 			return nil, fmt.Errorf("%s: field %q is reserved for the enum discriminator", label, field.Name)
 		}
 		if !isValidJSIdentifier(name) {
