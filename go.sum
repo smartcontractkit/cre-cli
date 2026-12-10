@@ -1169,8 +1169,8 @@ github.com/smartcontractkit/capabilities/scheduler/cron v0.0.0-20261112165849-97
 github.com/smartcontractkit/capabilities/scheduler/cron v0.0.0-20261112165849-9777ffcac0b9/go.mod h1:CiMR9TfsFO5mdqGC1gZooLJLGEBYjKVlnUwZHOfb+AY=
 github.com/smartcontractkit/ccip-owner-contracts v0.2.1 h1:HgrVtzpyqrPCQiyIeoUKcPK/S+TQI76F3CNU6/hH+6s=
 github.com/smartcontractkit/ccip-owner-contracts v0.2.1/go.mod h1:dpKtlTVEKohsbhnPe/r1oLFqfq7TP7iKvMaUOiidAaM=
-github.com/smartcontractkit/chain-selectors v1.0.112 h1:3VO+ttHsqGzPviMmb1AsIT5+rXVgz/Xx6wmvTpamrzE=
-github.com/smartcontractkit/chain-selectors v1.0.112/go.mod h1:qy7whtgG5g+7z0jt0nRyii9bLND9m15NZTzuQPkMZ5w=
+github.com/smartcontractkit/chain-selectors v1.0.114 h1:X5eVVBpVILTclCpehynycBArOeohQtjrujFd718sU4s=
+github.com/smartcontractkit/chain-selectors v1.0.114/go.mod h1:qy7whtgG5g+7z0jt0nRyii9bLND9m15NZTzuQPkMZ5w=
 github.com/smartcontractkit/chainlink-aptos v0.0.0-20260923062809-ca886ade4d26 h1:oOXfhXgp3WjmwMLKwwHbsMPPHUN5aWbrb0SI0WCGbmY=
 github.com/smartcontractkit/chainlink-aptos v0.0.0-20260923062809-ca886ade4d26/go.mod h1:sblxFnXTTAeDlOgbmEsWN2ubISm50mnAf8nQkWpvMB4=
 github.com/smartcontractkit/chainlink-aptos/codec v0.0.0-20260716230027-bd85997bc03c h1:aDS7I+SK9mWkDcWlfP5JrDY4NnicC/4KVm30dG7HQaw=
@@ -1228,8 +1228,8 @@ github.com/smartcontractkit/chainlink-protos/chainlink-ccv/message-rules v0.0.0-
 github.com/smartcontractkit/chainlink-protos/chainlink-ccv/message-rules v0.0.0-20260505131349-78e491b80735/go.mod h1:zAJq6Tpkx5AdFUwW67dIYnW+Bdf50drCCpMR81Qxb4E=
 github.com/smartcontractkit/chainlink-protos/chainlink-ccv/verifier v0.0.0-20251211142334-5c3421fe2c8d h1:AJy55QJ/pBhXkZjc7N+ATnWfxrcjq9BI9DmdtdjwDUQ=
 github.com/smartcontractkit/chainlink-protos/chainlink-ccv/verifier v0.0.0-20251211142334-5c3421fe2c8d/go.mod h1:5JdppgngCOUS76p61zCinSCgOhPeYQ+OcDUuome5THQ=
-github.com/smartcontractkit/chainlink-protos/cre/go v0.0.0-20261103151748-aa8c64acc53c h1:vt2LhimyZm6zPN46kGKlaRUmIiVbv+8VrPT7Hh4raAI=
-github.com/smartcontractkit/chainlink-protos/cre/go v0.0.0-20261103151748-aa8c64acc53c/go.mod h1:/i8hjTPFdVWHiY+QjeSiVS2Z3GB3WAZznGgXHstC02E=
+github.com/smartcontractkit/chainlink-protos/cre/go v0.0.0-20261210032328-0ddf166f2e3b h1:+L+kG4nVYsnPOyoQH/720a0syUzI3YShroq0vFS4QJ0=
+github.com/smartcontractkit/chainlink-protos/cre/go v0.0.0-20261210032328-0ddf166f2e3b/go.mod h1:/i8hjTPFdVWHiY+QjeSiVS2Z3GB3WAZznGgXHstC02E=
 github.com/smartcontractkit/chainlink-protos/data-feeds v0.1.1-0.20260501174546-2e8846986b36 h1:SG+wAsNyAcA6Kk19ljuxi3HK9Ll2lpHik8OKoY4x7A0=
 github.com/smartcontractkit/chainlink-protos/data-feeds v0.1.1-0.20260501174546-2e8846986b36/go.mod h1:vL1bDgPSJjV0EqHYs4dDlR+EEE0cJchgvGLYXhwIjXY=
 github.com/smartcontractkit/chainlink-protos/job-distributor v0.20.1-0.20260701185448-696c075849ea h1:gdA7tZgcRYMq3ryi7uNopYgn6s26g04Haw9SdmLRHzE=
@@ -1284,10 +1284,10 @@ github.com/smartcontractkit/chainlink/v2 v2.29.1-cre-beta.0.0.20261005091810-edb
 github.com/smartcontractkit/chainlink/v2 v2.29.1-cre-beta.0.0.20261005091810-edb5ba6687a0/go.mod h1:54YR1KHI/4IlSlonhuRe5bj5aNwVmefJPvc5OpXWSkg=
 github.com/smartcontractkit/cld-changesets v0.9.1-0.20260911120037-95e1c8bcb265 h1:nWsu/rNI3qX+4SHIdVC1Jgud7W3TJeko8tfFwXnyrCg=
 github.com/smartcontractkit/cld-changesets v0.9.1-0.20260911120037-95e1c8bcb265/go.mod h1:hbHQUDOLb6qnfpTs+CIwVpQ2A2XD5cofszVcQUEZGaw=
-github.com/smartcontractkit/cre-sdk-go v1.21.0 h1:wbmDhOh2+1cq0R0VAHSHY4OOL25tbHfb0xLBFPZsMQM=
-github.com/smartcontractkit/cre-sdk-go v1.21.0/go.mod h1:WlgLz6bdGpQYbaiGgY/j1xTPAUsuWEypmA324NTFMso=
-github.com/smartcontractkit/cre-sdk-go/capabilities/blockchain/evm v1.0.0-beta.20 h1:k462VftqUKVUOmPDhTcxllHVzH2a754XmUp+YcX+s4Y=
-github.com/smartcontractkit/cre-sdk-go/capabilities/blockchain/evm v1.0.0-beta.20/go.mod h1:ui3HNryAGcxpnwF+J0fK/pfy4BYVzLuKmlrxghaYQe8=
+github.com/smartcontractkit/cre-sdk-go v1.22.0 h1:QRpSAFlooo1LzeEQazuJpHsQ+Le2GZQNWP60BSWkjuw=
+github.com/smartcontractkit/cre-sdk-go v1.22.0/go.mod h1:26wWh5slrViyu+PXcQygVlVmwwBA8pq2d49mqo508Yg=
+github.com/smartcontractkit/cre-sdk-go/capabilities/blockchain/evm v1.0.0-beta.21 h1:+o65kreCrr8zArhCuZsHvdj7nwnMU2Xi8Emi/4KwfGI=
+github.com/smartcontractkit/cre-sdk-go/capabilities/blockchain/evm v1.0.0-beta.21/go.mod h1:vzbyrR3fnfD4Wfs/Dq5LhGA+buVXY9RmBv5p1cxFnZ8=
 github.com/smartcontractkit/cre-sdk-go/capabilities/blockchain/solana v0.2.0-beta.1 h1:IuVYSsqglujci6wcRxv4imKkkeb11Ot1FiJ7R9D1uw0=
 github.com/smartcontractkit/cre-sdk-go/capabilities/blockchain/solana v0.2.0-beta.1/go.mod h1:TeFLISxxQznHWhx4+WjHAIXplg+k6O0upoUBzyNc4CU=
 github.com/smartcontractkit/freeport v0.1.3-0.20250828155247-add56fa28aad h1:lgHxTHuzJIF3Vj6LSMOnjhqKgRqYW+0MV2SExtCYL1Q=

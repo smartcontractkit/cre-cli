@@ -32,11 +32,11 @@ require (
 	github.com/samber/do/v2 v2.1.0
 	github.com/smartcontractkit/capabilities/libs v0.0.0-20261112165849-9777ffcac0b9
 	github.com/smartcontractkit/capabilities/scheduler/cron v0.0.0-20261112165849-9777ffcac0b9
-	github.com/smartcontractkit/chain-selectors v1.0.112
+	github.com/smartcontractkit/chain-selectors v1.0.114
 	github.com/smartcontractkit/chainlink-common v0.11.2-0.20261109175429-6cfabeb021f5
 	github.com/smartcontractkit/chainlink-common/keystore v1.3.1-0.20261111193935-c83f8e2996fb
 	github.com/smartcontractkit/chainlink-evm/gethwrappers v0.0.0-20260713161920-de075095648b
-	github.com/smartcontractkit/chainlink-protos/cre/go v0.0.0-20261103151748-aa8c64acc53c
+	github.com/smartcontractkit/chainlink-protos/cre/go v0.0.0-20261210032328-0ddf166f2e3b
 	github.com/smartcontractkit/chainlink-protos/workflows/go v0.0.0-20261028174148-0d48af26262a
 	github.com/smartcontractkit/chainlink-solana v1.3.1-0.20260824161511-a7c0a2bf25a0
 	github.com/smartcontractkit/chainlink-solana/contracts v0.0.0-20260824161511-a7c0a2bf25a0
@@ -44,8 +44,8 @@ require (
 	github.com/smartcontractkit/chainlink-testing-framework/seth v1.51.5
 	github.com/smartcontractkit/chainlink/deployment v0.0.0-20261005091810-edb5ba6687a0
 	github.com/smartcontractkit/chainlink/v2 v2.29.1-cre-beta.0.0.20261005091810-edb5ba6687a0
-	github.com/smartcontractkit/cre-sdk-go v1.21.0
-	github.com/smartcontractkit/cre-sdk-go/capabilities/blockchain/evm v1.0.0-beta.20
+	github.com/smartcontractkit/cre-sdk-go v1.22.0
+	github.com/smartcontractkit/cre-sdk-go/capabilities/blockchain/evm v1.0.0-beta.21
 	github.com/smartcontractkit/cre-sdk-go/capabilities/blockchain/solana v0.2.0-beta.1
 	github.com/smartcontractkit/mcms v0.56.2
 	github.com/smartcontractkit/tdh2/go/tdh2 v0.0.0-20251120172354-e8ec0386b06c
