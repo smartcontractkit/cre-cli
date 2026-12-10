@@ -503,7 +503,7 @@ func run(
 	executionFinishedCh := make(chan struct{}, 1)
 
 	var manualTriggerCaps *ManualTriggers
-	var beholderStarted bool
+	var beholderClient *beholder.Client
 	simulatorInitialize := func(ctx context.Context, cfg simulator.RunnerConfig) (*capreg.Registry, []services.Service) {
 		lggr := logger.Sugared(cfg.Lggr)
 		// Create the registry and fake capabilities with specific loggers
@@ -512,26 +512,14 @@ func run(
 		registry.SetRegistryMetadata(&capreg.TestRegistryMetadata{})
 
 		srvcs := []services.Service{}
-		if cfg.EnableBilling {
-			billingLggr := lggr.Named("Fake_Billing_Client")
-			bs := simulator.NewBillingService(billingLggr)
-			err := bs.Start(ctx)
-			if err != nil {
-				setLifecycleErr(fmt.Errorf("failed to start billing service: %w", err))
-				return registry, srvcs
-			}
-
-			srvcs = append(srvcs, bs)
-		}
-
 		if cfg.EnableBeholder {
 			beholderLggr := lggr.Named("Beholder")
-			err := setupCustomBeholder(ctx, beholderLggr, verbosity, simLogger)
+			client, err := setupCustomBeholder(ctx, beholderLggr, verbosity, simLogger)
 			if err != nil {
 				setLifecycleErr(fmt.Errorf("failed to setup beholder: %w", err))
 				return registry, srvcs
 			}
-			beholderStarted = true
+			beholderClient = client
 		}
 
 		caps := initCapabilities(lggr.Named("Capabilities"))
@@ -699,7 +687,7 @@ func run(
 			}
 		}
 
-		err := cleanupBeholder(beholderStarted)
+		err := cleanupBeholder(beholderClient)
 		if err != nil {
 			simLogger.Warn("Failed to cleanup beholder", "error", err)
 		}
@@ -715,7 +703,6 @@ func run(
 		Finally:     emptyHook,
 	}).Run(hookCtx, inputs.WorkflowName, binary, config, secrets, simulator.RunnerConfig{
 		EnableBeholder: true,
-		EnableBilling:  false,
 		Lggr:           engineLog,
 		LifecycleHooks: v2.LifecycleHooks{
 			OnInitialized: func(err error) {
@@ -1306,35 +1293,34 @@ func getLevel(verbosity bool, defaultLevel zapcore.Level) zapcore.Level {
 	return defaultLevel
 }
 
-// setupCustomBeholder sets up beholder with our custom telemetry writer
-func setupCustomBeholder(ctx context.Context, lggr logger.Logger, verbosity bool, simLogger *SimulationLogger) error {
+// setupCustomBeholder sets up beholder with our custom telemetry writer. It installs the client
+// as the global (libraries such as the workflow engine's default emitter still read it) and
+// returns it so the caller can close it.
+func setupCustomBeholder(ctx context.Context, lggr logger.Logger, verbosity bool, simLogger *SimulationLogger) (*beholder.Client, error) {
 	writer := &telemetryWriter{lggr: lggr, verbose: verbosity, simLogger: simLogger}
 
 	client, err := beholder.NewWriterClient(writer)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	if err := client.Start(ctx); err != nil {
-		return err
+		return nil, err
 	}
 
 	beholder.SetClient(client)
 
-	return nil
+	return client, nil
 }
 
-func cleanupBeholder(started bool) error {
-	if !started {
+// cleanupBeholder closes the client returned by setupCustomBeholder. A nil client means beholder
+// was never started.
+func cleanupBeholder(client *beholder.Client) error {
+	if client == nil {
 		return nil
 	}
 
-	client := beholder.GetClient()
-	if client != nil {
-		return client.Close()
-	}
-
-	return nil
+	return client.Close()
 }
 
 // getHTTPTriggerPayloadFromInput prompts user for HTTP trigger data. Relative paths are
