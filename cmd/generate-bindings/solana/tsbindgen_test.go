@@ -336,6 +336,13 @@ func TestGenerateBindingsTS_FailLoud(t *testing.T) {
 			wantErr: "cyclic type reference",
 		},
 		{
+			name: "reserved enum discriminator field",
+			typesJSON: `[{"name":"Choice","type":{"kind":"enum","variants":[
+				{"name":"Named","fields":[{"name":"__kind","type":"u8"}]}
+			]}}]`,
+			wantErr: `field "__kind" is reserved for the enum discriminator`,
+		},
+		{
 			name: "enum field name collision",
 			typesJSON: `[{"name":"Choice","type":{"kind":"enum","variants":[
 				{"name":"Named","fields":[{"name":"user_data","type":"u8"},{"name":"userData","type":"u8"}]}

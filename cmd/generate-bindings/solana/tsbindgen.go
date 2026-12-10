@@ -633,7 +633,10 @@ func (m *tsTypeMapper) mapNamedFields(fields idl.IdlDefinedFieldsNamed, label, o
 		if jsReservedWords[name] {
 			name += "_"
 		}
-		if !isValidJSIdentifier(name) || (enumVariant && name == "__kind") {
+		if enumVariant && (field.Name == "__kind" || name == "__kind") {
+			return nil, fmt.Errorf("%s: field %q is reserved for the enum discriminator", label, field.Name)
+		}
+		if !isValidJSIdentifier(name) {
 			return nil, fmt.Errorf("%s: field %q maps to invalid TypeScript identifier %q", label, field.Name, name)
 		}
 		if prev, exists := seen[name]; exists {
