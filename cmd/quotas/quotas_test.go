@@ -139,6 +139,8 @@ func TestQuotas_Summary(t *testing.T) {
 	}
 	assert.Less(t, strings.Index(stdout, "zone-a"), strings.Index(stdout, "zone-b"), "DON families are sorted")
 	assert.NotContains(t, stdout, "user context")
+	assert.Contains(t, stdout, "To request a higher limit")
+	assert.Contains(t, stdout, quota.ServiceQuotasURL)
 }
 
 func TestQuotas_Org(t *testing.T) {
@@ -273,6 +275,7 @@ func TestQuotas_JSON(t *testing.T) {
 	}
 	assert.NotContains(t, stdout, `"platformDefault"`)
 	assert.NotContains(t, stdout, `"source"`)
+	assert.NotContains(t, stdout, "To request a higher limit", "guidance is text-only")
 }
 
 func TestQuotas_PartialResult(t *testing.T) {
