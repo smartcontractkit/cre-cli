@@ -11,6 +11,8 @@ subcommand to show one scope.
 
 Run `cre registry list` to see the registry IDs.
 
+To request a higher limit, see https://docs.chain.link/cre/service-quotas#quota-increases.
+
 ```
 cre quotas [optional flags]
 ```
