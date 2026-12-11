@@ -6,6 +6,9 @@ Simulates a workflow
 
 This command simulates a workflow.
 
+The simulation runs locally and needs no CRE login or CRE_API_KEY.
+--broadcast sends real transactions and requires a login.
+
 ```
 cre workflow simulate <workflow-folder-path> [optional flags]
 ```

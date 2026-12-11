@@ -15,8 +15,8 @@ import (
 )
 
 // commandsSkippedFromTelemetryE2E excepts login-exempt commands that reach a
-// real external service or start an interactive flow. Everything else returned
-// by cmd.LoginExemptCommandPaths() is exercised by default.
+// real external service or start an interactive flow. Every other command for
+// which cmd.IsLoginExempt is true is exercised by default.
 var commandsSkippedFromTelemetryE2E = map[string]string{
 	"cre login":            "starts an interactive OAuth flow (opens a browser, waits for a callback)",
 	"cre update":           "hits api.github.com for the latest release",
@@ -26,25 +26,26 @@ var commandsSkippedFromTelemetryE2E = map[string]string{
 }
 
 // TestTelemetryForLoginExemptCommands verifies that commands excluded from
-// credential loading (isLoadCredentials) still attach best-effort credentials
+// credential loading (cmd.IsLoginExempt) still attach best-effort credentials
 // so their telemetry reaches the server, instead of being silently dropped.
-// It walks cmd.LoginExemptCommands directly, so a command added to that
-// list later is covered automatically, with no test change needed.
+// It walks the real command tree with cmd.IsLoginExempt, so a command that
+// becomes login-exempt later is covered automatically, with no test change
+// needed. Flags keep their defaults, so `workflow simulate` is covered as a
+// local simulation.
 func TestTelemetryForLoginExemptCommands(t *testing.T) {
 	// help and completion are cobra built-ins that cobra only wires onto the
-	// tree lazily inside Execute(); force that now so Find below can see them.
+	// tree lazily inside Execute(); force that now so the walk below sees them.
 	cmd.RootCmd.InitDefaultHelpCmd()
 	cmd.RootCmd.InitDefaultCompletionCmd()
 
-	for path := range cmd.LoginExemptCommands {
+	for _, found := range loginExemptCommands(cmd.RootCmd) {
+		path := found.CommandPath()
 		t.Run(path, func(t *testing.T) {
 			if reason, skip := commandsSkippedFromTelemetryE2E[path]; skip {
 				t.Skipf("skipped: %s", reason)
 			}
 
 			segments := strings.Fields(path)[1:] // drop the leading "cre"
-			found, _, err := cmd.RootCmd.Find(segments)
-			require.NoError(t, err, "could not resolve %q in the real command tree", path)
 
 			if !found.Runnable() {
 				t.Skipf("%q has no Run/RunE (a pure help group); cobra shows help before "+
@@ -76,6 +77,19 @@ func TestTelemetryForLoginExemptCommands(t *testing.T) {
 			require.Equal(t, want.Subcommand, events[0].Command.Subcommand, "subcommand for %v", args)
 		})
 	}
+}
+
+// loginExemptCommands returns c and every command below it for which
+// cmd.IsLoginExempt is true.
+func loginExemptCommands(c *cobra.Command) []*cobra.Command {
+	var exempt []*cobra.Command
+	if cmd.IsLoginExempt(c) {
+		exempt = append(exempt, c)
+	}
+	for _, child := range c.Commands() {
+		exempt = append(exempt, loginExemptCommands(child)...)
+	}
+	return exempt
 }
 
 // TestTelemetrySkippedWithoutCredentials is the negative control: without any

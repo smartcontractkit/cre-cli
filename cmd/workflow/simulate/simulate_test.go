@@ -113,7 +113,7 @@ func TestBlankWorkflowSimulation(t *testing.T) {
 	// Instantiate and run the simulator handler
 	handler := newHandler(runtimeCtx)
 
-	inputs, err := handler.ResolveInputs(runtimeCtx.Viper, runtimeCtx.Settings)
+	inputs, err := handler.ResolveInputs(runtimeCtx.Viper, runtimeCtx.Settings, false)
 	require.NoError(t, err)
 
 	// Validate the resolved inputs.
@@ -219,7 +219,7 @@ func TestSimulateResolveInputs_ConfigFlags(t *testing.T) {
 			}
 			h := newHandler(runtimeCtx)
 
-			inputs, err := h.ResolveInputs(v, creSettings)
+			inputs, err := h.ResolveInputs(v, creSettings, false)
 			require.NoError(t, err)
 			assert.Equal(t, tt.expectedConfigPath, inputs.ConfigPath)
 		})
@@ -240,9 +240,32 @@ func TestSimulateResolveInputs_NoMinify(t *testing.T) {
 	}
 	h := newHandler(runtimeCtx)
 
-	inputs, err := h.ResolveInputs(v, creSettings)
+	inputs, err := h.ResolveInputs(v, creSettings, false)
 	require.NoError(t, err)
 	assert.True(t, inputs.NoMinify)
+}
+
+// TestSimulateResolveInputs_BroadcastFromFlagOnly guards the login gate: the
+// gate in cmd/root.go decides from the --broadcast flag before settings load,
+// so a BROADCAST env var or a broadcast settings key must not turn a local
+// simulation into a broadcast one.
+func TestSimulateResolveInputs_BroadcastFromFlagOnly(t *testing.T) {
+	t.Parallel()
+
+	v := createSimulateTestViper(t)
+	v.Set("broadcast", true)
+	creSettings := createSimulateTestSettings("test-workflow", "main.go", "")
+
+	runtimeCtx := &runtime.Context{
+		Logger:   testutil.NewTestLogger(),
+		Viper:    v,
+		Settings: creSettings,
+	}
+	h := newHandler(runtimeCtx)
+
+	inputs, err := h.ResolveInputs(v, creSettings, false)
+	require.NoError(t, err)
+	assert.False(t, inputs.Broadcast)
 }
 
 func TestSimulateCommandNoMinifyFlag(t *testing.T) {
@@ -269,7 +292,7 @@ func TestSimulateResolveInputs_WasmFlag(t *testing.T) {
 		}
 		h := newHandler(runtimeCtx)
 
-		inputs, err := h.ResolveInputs(v, creSettings)
+		inputs, err := h.ResolveInputs(v, creSettings, false)
 		require.NoError(t, err)
 		assert.Equal(t, "/tmp/test.wasm", inputs.WasmPath)
 	})
@@ -286,7 +309,7 @@ func TestSimulateResolveInputs_WasmFlag(t *testing.T) {
 		}
 		h := newHandler(runtimeCtx)
 
-		inputs, err := h.ResolveInputs(v, creSettings)
+		inputs, err := h.ResolveInputs(v, creSettings, false)
 		require.NoError(t, err)
 		assert.Equal(t, "https://example.com/binary.wasm", inputs.WasmPath)
 	})
@@ -307,7 +330,7 @@ func TestSimulateResolveInputs_HTTPTriggerPort(t *testing.T) {
 		}
 		h := newHandler(runtimeCtx)
 
-		inputs, err := h.ResolveInputs(v, creSettings)
+		inputs, err := h.ResolveInputs(v, creSettings, false)
 		require.NoError(t, err)
 		assert.Equal(t, defaultHTTPTriggerServerPort, inputs.HTTPTriggerPort)
 	})
@@ -325,7 +348,7 @@ func TestSimulateResolveInputs_HTTPTriggerPort(t *testing.T) {
 		}
 		h := newHandler(runtimeCtx)
 
-		inputs, err := h.ResolveInputs(v, creSettings)
+		inputs, err := h.ResolveInputs(v, creSettings, false)
 		require.NoError(t, err)
 		assert.Equal(t, 3210, inputs.HTTPTriggerPort)
 	})
@@ -529,7 +552,7 @@ func TestSimulateResolveInputs_InvocationDir(t *testing.T) {
 	}
 	h := newHandler(runtimeCtx)
 
-	inputs, err := h.ResolveInputs(v, creSettings)
+	inputs, err := h.ResolveInputs(v, creSettings, false)
 	require.NoError(t, err)
 	assert.Equal(t, invocationDir, inputs.InvocationDir)
 }
