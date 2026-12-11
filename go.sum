@@ -1281,8 +1281,8 @@ github.com/smartcontractkit/chainlink/v2 v2.29.1-cre-beta.0.0.20261209233809-0b1
 github.com/smartcontractkit/chainlink/v2 v2.29.1-cre-beta.0.0.20261209233809-0b15149864cc/go.mod h1:iZbb1OsOI9EHz7wDBN16i1UxjCn6HuuPp/8YmA/04H0=
 github.com/smartcontractkit/cld-changesets v0.9.1-0.20261006140245-39c6e0739a44 h1:gIULzVW82w4b9xQKinMsvlmZthClJ2dPiJl0Dxu0qgk=
 github.com/smartcontractkit/cld-changesets v0.9.1-0.20261006140245-39c6e0739a44/go.mod h1:CBVCC1zCT80ArfHU+dDOvDeX/asiabOlLwtcmuGeMW8=
-github.com/smartcontractkit/cre-sdk-go v1.22.1-capdev.1 h1:mMMAFJ/uZJcGHYJdG7oghEJKb3LRLodI1nNykK7KSUc=
-github.com/smartcontractkit/cre-sdk-go v1.22.1-capdev.1/go.mod h1:kWKvngGj/LQ19QnRd+8ctJ6e8IUMkrRtXLaYAYL7cU0=
+github.com/smartcontractkit/cre-sdk-go v1.23.0 h1:DbEnhE3bhwgeRbAKzi7lth1t24R6JgWuwvcMFMNaMo8=
+github.com/smartcontractkit/cre-sdk-go v1.23.0/go.mod h1:26wWh5slrViyu+PXcQygVlVmwwBA8pq2d49mqo508Yg=
 github.com/smartcontractkit/cre-sdk-go/capabilities/blockchain/evm v1.0.0-beta.21 h1:+o65kreCrr8zArhCuZsHvdj7nwnMU2Xi8Emi/4KwfGI=
 github.com/smartcontractkit/cre-sdk-go/capabilities/blockchain/evm v1.0.0-beta.21/go.mod h1:vzbyrR3fnfD4Wfs/Dq5LhGA+buVXY9RmBv5p1cxFnZ8=
 github.com/smartcontractkit/cre-sdk-go/capabilities/blockchain/solana v0.2.0-beta.1 h1:IuVYSsqglujci6wcRxv4imKkkeb11Ot1FiJ7R9D1uw0=
