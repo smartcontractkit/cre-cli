@@ -99,6 +99,10 @@ func TestGenerateBindingsTS_GeneratedContent(t *testing.T) {
 	// Spot-check the v1 type-coverage matrix mappings.
 	assert.Contains(t, source, "export enum Color {")
 	assert.Contains(t, source, "getEnumCodec(Color)")
+	assert.Contains(t, source, "export const answerCodec = getDiscriminatedUnionCodec([")
+	assert.Contains(t, source, "__kind: 'Outcome'; fields: readonly [number, Inner[]]")
+	assert.Contains(t, source, "__kind: 'Named'; kind: number; innerValue: Inner; default_: number")
+	assert.Contains(t, source, "['answer', getNullableCodec(answerCodec)]")
 	assert.Contains(t, source, "huge: bigint")
 	assert.Contains(t, source, "getU128Codec()")
 	assert.Contains(t, source, "owner: Address")
@@ -270,14 +274,6 @@ func TestGenerateBindingsTS_FailLoud(t *testing.T) {
 			wantErr:   "COption",
 		},
 		{
-			name: "data-carrying enum",
-			typesJSON: `[{"name": "Shape", "type": {"kind": "enum", "variants": [
-				{"name": "Circle", "fields": [{"name": "radius", "type": "u64"}]},
-				{"name": "Point"}
-			]}}]`,
-			wantErr: "data-carrying enums",
-		},
-		{
 			name:      "tuple struct",
 			typesJSON: `[{"name": "Pair", "type": {"kind": "struct", "fields": ["u64", "string"]}}]`,
 			wantErr:   "tuple struct fields",
@@ -289,6 +285,27 @@ func TestGenerateBindingsTS_FailLoud(t *testing.T) {
 				{"name": "B", "type": {"kind": "struct", "fields": [{"name": "a", "type": {"defined": {"name": "A"}}}]}}
 			]`,
 			wantErr: "cyclic type reference",
+		},
+		{
+			name: "cyclic enum payload",
+			typesJSON: `[{"name":"Loop","type":{"kind":"enum","variants":[
+				{"name":"Again","fields":[{"option":{"defined":{"name":"Loop"}}}]}, {"name":"Done"}
+			]}}]`,
+			wantErr: "cyclic type reference",
+		},
+		{
+			name: "invalid enum variant identifier",
+			typesJSON: `[{"name":"Choice","type":{"kind":"enum","variants":[
+				{"name":"O'Toole","fields":["u8"]}
+			]}}]`,
+			wantErr: `enum variant "O'Toole" maps to invalid TypeScript identifier`,
+		},
+		{
+			name: "enum field name collision",
+			typesJSON: `[{"name":"Choice","type":{"kind":"enum","variants":[
+				{"name":"Named","fields":[{"name":"user_data","type":"u8"},{"name":"userData","type":"u8"}]}
+			]}}]`,
+			wantErr: "both map to",
 		},
 		{
 			name: "field name collision after camelCase",

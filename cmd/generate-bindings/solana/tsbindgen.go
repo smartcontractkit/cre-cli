@@ -53,13 +53,15 @@ type tsField struct {
 }
 
 type tsEnumVariant struct {
-	Name string
+	Name   string
+	Fields []tsField
 }
 
 type tsTypeDef struct {
 	Name       string // PascalCase TS type name
 	CodecConst string // e.g. userDataCodec
 	IsEnum     bool
+	IsDataEnum bool
 	Fields     []tsField
 	Variants   []tsEnumVariant
 }
@@ -467,8 +469,22 @@ func definedRefsOfTypeDef(def *idl.IdlTypeDef) ([]string, error) {
 			return nil, fmt.Errorf("type %q: tuple struct fields are not supported by the TypeScript generator yet", def.Name)
 		}
 	case *idl.IdlTypeDefTyEnum:
-		if !ty.IsAllSimple() {
-			return nil, fmt.Errorf("type %q: data-carrying enums are not supported by the TypeScript generator yet (only scalar enums)", def.Name)
+		for _, variant := range ty.Variants {
+			if !variant.Fields.IsSome() {
+				continue
+			}
+			switch fields := variant.Fields.Unwrap().(type) {
+			case idl.IdlDefinedFieldsNamed:
+				for _, field := range fields {
+					walk(field.Ty)
+				}
+			case idl.IdlDefinedFieldsTuple:
+				for _, field := range fields {
+					walk(field)
+				}
+			default:
+				return nil, fmt.Errorf("type %q variant %q: unsupported fields", def.Name, variant.Name)
+			}
 		}
 	default:
 		return nil, fmt.Errorf("type %q: unsupported type definition kind %T", def.Name, def.Ty)
@@ -530,17 +546,36 @@ func (m *tsTypeMapper) mapTypeDef(def *idl.IdlTypeDef, tsName string) (*tsTypeDe
 
 	switch ty := def.Ty.(type) {
 	case *idl.IdlTypeDefTyEnum:
-		// definedRefsOfTypeDef already rejected data-carrying enums.
-		m.imports["getEnumCodec"] = true
-		out := &tsTypeDef{Name: tsName, CodecConst: codecConst, IsEnum: true}
+		out := &tsTypeDef{Name: tsName, CodecConst: codecConst, IsEnum: true, IsDataEnum: !ty.IsAllSimple()}
+		if out.IsDataEnum {
+			m.imports["getDiscriminatedUnionCodec"] = true
+		} else {
+			m.imports["getEnumCodec"] = true
+		}
 		seen := map[string]string{}
 		for _, variant := range ty.Variants {
 			variantName := toPascalCase(variant.Name)
+			if !isValidJSIdentifier(variantName) {
+				return nil, fmt.Errorf("type %q: enum variant %q maps to invalid TypeScript identifier %q", def.Name, variant.Name, variantName)
+			}
 			if prev, exists := seen[variantName]; exists {
 				return nil, fmt.Errorf("type %q: enum variants %q and %q both map to %q", def.Name, prev, variant.Name, variantName)
 			}
 			seen[variantName] = variant.Name
-			out.Variants = append(out.Variants, tsEnumVariant{Name: variantName})
+			mapped := tsEnumVariant{Name: variantName}
+			if out.IsDataEnum {
+				fields, err := m.mapEnumVariantFields(def.Name, variant)
+				if err != nil {
+					return nil, err
+				}
+				if len(fields) == 0 {
+					m.imports["getUnitCodec"] = true
+				} else {
+					m.imports["getStructCodec"] = true
+				}
+				mapped.Fields = fields
+			}
+			out.Variants = append(out.Variants, mapped)
 		}
 		return out, nil
 
@@ -555,31 +590,72 @@ func (m *tsTypeMapper) mapTypeDef(def *idl.IdlTypeDef, tsName string) (*tsTypeDe
 				return nil, fmt.Errorf("type %q: tuple struct fields are not supported by the TypeScript generator yet", def.Name)
 			}
 		}
-		seen := map[string]string{}
-		for _, field := range named {
-			fieldName := toCamelCase(field.Name)
-			if jsReservedWords[fieldName] {
-				fieldName += "_"
-			}
-			if !isValidJSIdentifier(fieldName) {
-				return nil, fmt.Errorf("type %q: field %q maps to invalid TypeScript identifier %q", def.Name, field.Name, fieldName)
-			}
-			if prev, exists := seen[fieldName]; exists {
-				return nil, fmt.Errorf("type %q: fields %q and %q both map to %q", def.Name, prev, field.Name, fieldName)
-			}
-			seen[fieldName] = field.Name
-
-			tsType, codecExpr, err := m.mapType(field.Ty, fmt.Sprintf("%s.%s", def.Name, field.Name))
-			if err != nil {
-				return nil, err
-			}
-			out.Fields = append(out.Fields, tsField{Name: fieldName, TSType: tsType, CodecExpr: codecExpr})
+		var err error
+		out.Fields, err = m.mapNamedFields(named, fmt.Sprintf("type %q", def.Name), def.Name)
+		if err != nil {
+			return nil, err
 		}
 		return out, nil
 
 	default:
 		return nil, fmt.Errorf("type %q: unsupported type definition kind %T", def.Name, def.Ty)
 	}
+}
+
+func (m *tsTypeMapper) mapEnumVariantFields(typeName string, variant idl.IdlEnumVariant) ([]tsField, error) {
+	if !variant.Fields.IsSome() {
+		return nil, nil
+	}
+
+	label := fmt.Sprintf("type %q variant %q", typeName, variant.Name)
+	owner := typeName + "." + variant.Name
+	switch fields := variant.Fields.Unwrap().(type) {
+	case idl.IdlDefinedFieldsNamed:
+		return m.mapNamedFields(fields, label, owner)
+	case idl.IdlDefinedFieldsTuple:
+		m.imports["getTupleCodec"] = true
+		types := make([]string, 0, len(fields))
+		codecs := make([]string, 0, len(fields))
+		for i, field := range fields {
+			tsType, codec, err := m.mapType(field, fmt.Sprintf("%s[%d]", owner, i))
+			if err != nil {
+				return nil, err
+			}
+			types = append(types, tsType)
+			codecs = append(codecs, codec)
+		}
+		return []tsField{{
+			Name:      "fields",
+			TSType:    "readonly [" + strings.Join(types, ", ") + "]",
+			CodecExpr: "getTupleCodec([" + strings.Join(codecs, ", ") + "])",
+		}}, nil
+	default:
+		return nil, fmt.Errorf("%s: unsupported fields", label)
+	}
+}
+
+func (m *tsTypeMapper) mapNamedFields(fields idl.IdlDefinedFieldsNamed, label, owner string) ([]tsField, error) {
+	var result []tsField
+	seen := map[string]string{}
+	for _, field := range fields {
+		name := toCamelCase(field.Name)
+		if jsReservedWords[name] {
+			name += "_"
+		}
+		if !isValidJSIdentifier(name) {
+			return nil, fmt.Errorf("%s: field %q maps to invalid TypeScript identifier %q", label, field.Name, name)
+		}
+		if prev, exists := seen[name]; exists {
+			return nil, fmt.Errorf("%s: fields %q and %q both map to %q", label, prev, field.Name, name)
+		}
+		seen[name] = field.Name
+		tsType, codec, err := m.mapType(field.Ty, owner+"."+field.Name)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, tsField{Name: name, TSType: tsType, CodecExpr: codec})
+	}
+	return result, nil
 }
 
 // mapType maps an Anchor IDL type to its TypeScript type and the
