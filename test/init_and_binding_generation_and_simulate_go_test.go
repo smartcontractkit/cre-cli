@@ -12,6 +12,7 @@ import (
 	"github.com/smartcontractkit/cre-cli/internal/constants"
 	"github.com/smartcontractkit/cre-cli/internal/credentials"
 	"github.com/smartcontractkit/cre-cli/internal/settings"
+	"github.com/smartcontractkit/cre-cli/internal/testutil"
 )
 
 func TestE2EInit_DevPoRTemplate(t *testing.T) {
@@ -118,4 +119,29 @@ func TestE2EInit_DevPoRTemplate(t *testing.T) {
 		stdout.String(),
 		stderr.String(),
 	)
+
+	// --- cre workflow simulate devPoRWorkflow, with no CRE credentials at all ---
+	// A local simulation must not need a login or CRE_API_KEY, even though the
+	// project names a deployment-registry that only the user context can resolve.
+	// The home directory is empty, so no stored login can be found, and the
+	// GraphQL mock is shut down, so any call to the CRE API fails the run.
+	t.Setenv(credentials.CreApiKeyVar, "")
+	gqlSrv.Close()
+
+	stdout.Reset()
+	stderr.Reset()
+	offlineCmd := exec.Command(CLIPath, simulateArgs...)
+	offlineCmd.Dir = projectRoot
+	offlineCmd.Env = testutil.CLIChildEnv(t, t.TempDir())
+	offlineCmd.Stdout = &stdout
+	offlineCmd.Stderr = &stderr
+
+	require.NoError(
+		t,
+		offlineCmd.Run(),
+		"cre workflow simulate without credentials failed:\nSTDOUT:\n%s\nSTDERR:\n%s",
+		stdout.String(),
+		stderr.String(),
+	)
+	require.NotContains(t, stdout.String()+stderr.String(), "not logged in")
 }

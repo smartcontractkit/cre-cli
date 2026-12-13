@@ -92,15 +92,22 @@ type Inputs struct {
 
 func New(runtimeContext *runtime.Context) *cobra.Command {
 	var simulateCmd = &cobra.Command{
-		Use:     "simulate <workflow-folder-path>",
-		Short:   "Simulates a workflow",
-		Long:    `This command simulates a workflow.`,
+		Use:   "simulate <workflow-folder-path>",
+		Short: "Simulates a workflow",
+		Long: `This command simulates a workflow.
+
+The simulation runs locally and needs no CRE login or CRE_API_KEY.
+--broadcast sends real transactions and requires a login.`,
 		Args:    cobra.ExactArgs(1),
 		Example: `cre workflow simulate ./my-workflow`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			handler := newHandler(runtimeContext)
 
-			inputs, err := handler.ResolveInputs(runtimeContext.Viper, runtimeContext.Settings)
+			// --broadcast is read from the command line only, never from env or
+			// config: the login requirement in cmd/root.go is decided from the
+			// same flag before settings load, and the two must agree.
+			broadcast, _ := cmd.Flags().GetBool("broadcast")
+			inputs, err := handler.ResolveInputs(runtimeContext.Viper, runtimeContext.Settings, broadcast)
 			if err != nil {
 				return err
 			}
@@ -150,7 +157,7 @@ func newHandler(ctx *runtime.Context) *handler {
 	}
 }
 
-func (h *handler) ResolveInputs(v *viper.Viper, creSettings *settings.Settings) (Inputs, error) {
+func (h *handler) ResolveInputs(v *viper.Viper, creSettings *settings.Settings, broadcast bool) (Inputs, error) {
 	chain.Build(h.log)
 
 	ctClients := make(map[string]map[uint64]chain.ChainClient)
@@ -189,7 +196,6 @@ func (h *handler) ResolveInputs(v *viper.Viper, creSettings *settings.Settings) 
 		)
 	}
 
-	broadcast := v.GetBool("broadcast")
 	for name, ct := range chain.All() {
 		if _, ok := ctClients[name]; !ok {
 			continue // no clients for this chain type; skip key resolution
@@ -222,7 +228,7 @@ func (h *handler) ResolveInputs(v *viper.Viper, creSettings *settings.Settings) 
 		ConfigPath:         cmdcommon.ResolveConfigPath(v, creSettings.Workflow.WorkflowArtifactSettings.ConfigPath),
 		SecretsPath:        creSettings.Workflow.WorkflowArtifactSettings.SecretsPath,
 		EngineLogs:         v.GetBool("engine-logs"),
-		Broadcast:          v.GetBool("broadcast"),
+		Broadcast:          broadcast,
 		ChainTypeClients:   ctClients,
 		ChainTypeResolved:  ctResolved,
 		ChainTypeKeys:      ctKeys,
