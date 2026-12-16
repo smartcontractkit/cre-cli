@@ -788,6 +788,16 @@ func run(
 				commonsettings.Bool(true),
 				map[string]bool{},
 			)
+			// The engine only sends WorkflowExecutionMetadata (workflow ID, owner, execution ID,
+			// DON ID and F) while FeatureExecutionMetadataActivePeriod covers the execution, and
+			// the default window is closed. Always open it in simulation so workflows can read
+			// the metadata. The window starts at the zero time, which is what an execution
+			// without a timestamp is checked against, so it holds whether or not execution
+			// timestamps are enabled.
+			cfg.FeatureExecutionMetadataActivePeriod = commonsettings.TimeRange(
+				time.Time{},
+				time.Date(2099, 12, 31, 23, 59, 59, 0, time.UTC),
+			)
 		},
 	})
 
