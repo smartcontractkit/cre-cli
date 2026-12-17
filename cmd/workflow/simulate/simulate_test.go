@@ -52,77 +52,61 @@ func freeTCPPort(t *testing.T) int {
 // TestBlankWorkflowSimulation validates that the simulator can successfully
 // run a blank workflow from end to end in a non-interactive mode.
 func TestBlankWorkflowSimulation(t *testing.T) {
-	// Locate repo root from this test file, then point to test/test_project as the project root
-	_, thisFile, _, _ := rt.Caller(0)
-	thisDir := filepath.Dir(thisFile)
-	repoRoot := filepath.Clean(filepath.Join(thisDir, "..", "..", "..")) // cmd/workflow/simulate -> repo root
-	projectRoot := filepath.Join(repoRoot, "test", "test_project")
-	workflowPath := filepath.Join(projectRoot, "blank_workflow")
+	runWorkflowSimulation(t, "blank_workflow", "blank-workflow")
+}
 
-	// Ensure workflow path is absolute
-	absWorkflowPath, err := filepath.Abs(workflowPath)
+// runWorkflowSimulation compiles and simulates the Go workflow in test/test_project/<workflowDir>
+// non-interactively with trigger 0, fails the test if the simulation errors, and returns
+// everything it printed to stdout with ANSI styling removed.
+//
+// Not safe for parallel use: it changes the working directory and swaps os.Stdout.
+func runWorkflowSimulation(t *testing.T, workflowDir, workflowName string) string {
+	t.Helper()
+
+	// Locate repo root from this test file, then point to test/test_project as the project root.
+	_, thisFile, _, _ := rt.Caller(0)
+	repoRoot := filepath.Clean(filepath.Join(filepath.Dir(thisFile), "..", "..", "..")) // cmd/workflow/simulate -> repo root
+	projectRoot := filepath.Join(repoRoot, "test", "test_project")
+	absWorkflowPath, err := filepath.Abs(filepath.Join(projectRoot, workflowDir))
 	require.NoError(t, err)
 
-	// Run test from workflow dir so short relative paths (max 97 chars) work
+	// Run from the workflow dir so short relative paths (max 97 chars) pass validation.
 	prevWd, err := os.Getwd()
 	require.NoError(t, err)
 	require.NoError(t, os.Chdir(absWorkflowPath))
-	t.Cleanup(func() {
-		_ = os.Chdir(prevWd)
-	})
+	t.Cleanup(func() { _ = os.Chdir(prevWd) })
 
-	// Clean up common artifacts produced by the compile/simulate flow
-	outB64 := filepath.Join(absWorkflowPath, "binary.wasm.br.b64")
-	t.Cleanup(func() {
-		_ = os.Remove(outB64)
-	})
+	// Clean up the artifact produced by the compile/simulate flow.
+	t.Cleanup(func() { _ = os.Remove(filepath.Join(absWorkflowPath, "binary.wasm.br.b64")) })
 
-	// Mock a `*viper.Viper` instance to represent CLI flags.
-	v := viper.New()
+	// Mock the CLI flags and settings.
+	v := createSimulateTestViper(t)
 	v.Set("project-root", projectRoot)
 	v.Set("non-interactive", true)
 	v.Set("trigger-index", 0)
-	v.Set("target", "staging-settings")
 
-	var rpc settings.RpcEndpoint
-	rpc.ChainName = "ethereum-testnet-sepolia"
-	rpc.Url = "https://sepolia.infura.io/v3"
-	v.Set(fmt.Sprintf("%s.%s", "staging-settings", settings.RpcsSettingName), []settings.RpcEndpoint{rpc})
+	workflowSettings := createSimulateTestSettings(workflowName, "main.go", "config.json")
+	workflowSettings.User.TargetName = "staging-settings"
 
-	// Use relative paths so validation (max 97 chars) passes; cwd is workflow dir
-	var workflowSettings settings.WorkflowSettings
-	workflowSettings.UserWorkflowSettings.WorkflowName = "blank-workflow"
-	workflowSettings.WorkflowArtifactSettings.WorkflowPath = "main.go"
-	workflowSettings.WorkflowArtifactSettings.ConfigPath = "config.json"
-
-	// Mock `runtime.Context` with a test logger.
 	runtimeCtx := &runtime.Context{
-		Logger: testutil.NewTestLogger(),
-		Viper:  v,
-		Settings: &settings.Settings{
-			Workflow: workflowSettings,
-			User: settings.UserSettings{
-				TargetName: "staging-settings",
-				PrivateKeys: map[string]string{
-					settings.EVM.Name: "88888845d8761ca4a8cefb324c89702f12114ffbd0c47222f12aac0ad6538888",
-				},
-			},
-		},
+		Logger:   testutil.NewTestLogger(),
+		Viper:    v,
+		Settings: workflowSettings,
 	}
 
-	// Instantiate and run the simulator handler
 	handler := newHandler(runtimeCtx)
-
 	inputs, err := handler.ResolveInputs(runtimeCtx.Viper, runtimeCtx.Settings)
 	require.NoError(t, err)
-
-	// Validate the resolved inputs.
-	err = handler.ValidateInputs(inputs)
-	require.NoError(t, err)
+	require.NoError(t, handler.ValidateInputs(inputs))
 
 	// Execute the simulation. We expect this to compile the workflow and run the simulator successfully.
-	err = handler.Execute(context.Background(), inputs)
-	require.NoError(t, err, "Execute should not return an error")
+	var execErr error
+	out := testutil.CaptureStdout(t, func() {
+		execErr = handler.Execute(context.Background(), inputs)
+	})
+	out = ansiPattern.ReplaceAllString(out, "")
+	require.NoError(t, execErr, "Execute should not return an error; output:\n%s", out)
+	return out
 }
 
 func createSimulateTestViper(t *testing.T) *viper.Viper {
