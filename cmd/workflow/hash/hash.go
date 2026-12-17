@@ -27,8 +27,10 @@ type Inputs struct {
 	PrivateKey        string // #nosec G117 -- CLI flag for optional signing key input
 	SkipTypeChecks    bool
 	NoMinify          bool
-	RegistryType      settings.RegistryType
-	DerivedOwner      string
+	// DisallowScripts makes the build refuse Makefile builds and package lifecycle scripts.
+	DisallowScripts bool
+	RegistryType    settings.RegistryType
+	DerivedOwner    string
 }
 
 func New(runtimeContext *runtime.Context) *cobra.Command {
@@ -84,20 +86,42 @@ func New(runtimeContext *runtime.Context) *cobra.Command {
 	return hashCmd
 }
 
+// Hashes holds the values computed by Compute.
+type Hashes struct {
+	Binary   string
+	Config   string
+	Workflow string
+}
+
+// Execute computes the hashes and prints them.
 func Execute(ctx context.Context, inputs Inputs) error {
-	rawBinary, err := loadBinary(ctx, inputs.WasmPath, inputs.WorkflowPath, inputs.SkipTypeChecks, inputs.NoMinify)
+	h, err := Compute(ctx, inputs)
 	if err != nil {
 		return err
+	}
+
+	ui.Dim(fmt.Sprintf("Binary hash:   %s", h.Binary))
+	ui.Dim(fmt.Sprintf("Config hash:   %s", h.Config))
+	ui.Dim(fmt.Sprintf("Workflow hash: %s", h.Workflow))
+
+	return nil
+}
+
+// Compute builds the workflow and returns its binary, config and workflow hashes.
+func Compute(ctx context.Context, inputs Inputs) (*Hashes, error) {
+	rawBinary, err := loadBinary(ctx, inputs.WasmPath, inputs.WorkflowPath, inputs.SkipTypeChecks, inputs.NoMinify, inputs.DisallowScripts)
+	if err != nil {
+		return nil, err
 	}
 
 	binary, err := cmdcommon.CompressBrotli(rawBinary)
 	if err != nil {
-		return fmt.Errorf("failed to compress binary: %w", err)
+		return nil, fmt.Errorf("failed to compress binary: %w", err)
 	}
 
 	config, err := loadConfig(ctx, inputs.ConfigPath)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	ownerAddress, err := ResolveOwnerForRegistry(
@@ -108,7 +132,7 @@ func Execute(ctx context.Context, inputs Inputs) error {
 		inputs.DerivedOwner,
 	)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	binaryHash := cmdcommon.HashBytes(binary)
@@ -116,14 +140,10 @@ func Execute(ctx context.Context, inputs Inputs) error {
 
 	workflowID, err := workflowUtils.GenerateWorkflowIDFromStrings(ownerAddress, inputs.WorkflowName, binary, config, "")
 	if err != nil {
-		return fmt.Errorf("failed to generate workflow hash: %w", err)
+		return nil, fmt.Errorf("failed to generate workflow hash: %w", err)
 	}
 
-	ui.Dim(fmt.Sprintf("Binary hash:   %s", binaryHash))
-	ui.Dim(fmt.Sprintf("Config hash:   %s", configHash))
-	ui.Dim(fmt.Sprintf("Workflow hash: %s", workflowID))
-
-	return nil
+	return &Hashes{Binary: binaryHash, Config: configHash, Workflow: workflowID}, nil
 }
 
 func ResolveOwner(forUser, ownerFromSettings, privateKey string) (string, error) {
@@ -193,7 +213,7 @@ func isPrivateRegistryID(deploymentRegistry string) bool {
 	return strings.EqualFold(deploymentRegistry, "private")
 }
 
-func loadBinary(ctx context.Context, wasmFlag, workflowPathFromSettings string, skipTypeChecks bool, noMinify bool) ([]byte, error) {
+func loadBinary(ctx context.Context, wasmFlag, workflowPathFromSettings string, skipTypeChecks bool, noMinify bool, disallowScripts bool) ([]byte, error) {
 	if wasmFlag != "" {
 		if cmdcommon.IsURL(wasmFlag) {
 			ui.Dim("Fetching WASM binary from URL...")
@@ -225,9 +245,10 @@ func loadBinary(ctx context.Context, wasmFlag, workflowPathFromSettings string, 
 	spinner := ui.NewSpinner()
 	spinner.Start("Compiling workflow...")
 	wasmBytes, err := cmdcommon.CompileWorkflowToWasm(ctx, resolvedWorkflowPath, cmdcommon.WorkflowCompileOptions{
-		StripSymbols:   true,
-		SkipTypeChecks: skipTypeChecks,
-		NoMinify:       noMinify,
+		StripSymbols:    true,
+		SkipTypeChecks:  skipTypeChecks,
+		NoMinify:        noMinify,
+		DisallowScripts: disallowScripts,
 	})
 	spinner.Stop()
 	if err != nil {

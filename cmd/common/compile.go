@@ -37,6 +37,9 @@ type WorkflowCompileOptions struct {
 	SkipTypeChecks bool
 	// NoMinify, when true, passes NoMinifyFlag to cre-compile for TypeScript workflows.
 	NoMinify bool
+	// DisallowScripts, when true, refuses builds that would execute repository scripts
+	// (Makefile builds, package lifecycle scripts) with ErrScriptsNotAllowed.
+	DisallowScripts bool
 }
 
 func tsCompileArgs(mainFile, tmpPath string, opts WorkflowCompileOptions) []string {
@@ -181,6 +184,12 @@ func CompileWorkflowToWasm(ctx context.Context, workflowPath string, opts Workfl
 		}
 	default:
 		return nil, fmt.Errorf("unsupported workflow language for file %s", workflowMainFile)
+	}
+
+	if opts.DisallowScripts {
+		if err := CheckBuildScripts(workflowRootFolder, language); err != nil {
+			return nil, err
+		}
 	}
 
 	buildStep, err := getBuildCmd(ctx, workflowRootFolder, workflowMainFile, language, opts)
