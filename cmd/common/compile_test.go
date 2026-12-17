@@ -111,12 +111,18 @@ func TestCompileWorkflowToWasm_Go_Malformed_Fails(t *testing.T) {
 	assert.Contains(t, err.Error(), "undefined: cre.RemovedFunctionThatFailsCompilation")
 }
 
+func TestCompileWorkflowToWasm_RefusesScriptsByDefault(t *testing.T) {
+	path := deployTestdataPath("custom_wasm_workflow", "wasm", "workflow.wasm")
+	_, err := CompileWorkflowToWasm(context.Background(), path, WorkflowCompileOptions{StripSymbols: true})
+	require.ErrorIs(t, err, ErrScriptsNotAllowed)
+}
+
 func TestCompileWorkflowToWasm_Wasm_Success(t *testing.T) {
 	wasmPath := deployTestdataPath("custom_wasm_workflow", "wasm", "workflow.wasm")
 	_ = os.Remove(wasmPath)
 	t.Cleanup(func() { _ = os.Remove(wasmPath) })
 
-	wasm, err := CompileWorkflowToWasm(context.Background(), wasmPath, WorkflowCompileOptions{StripSymbols: true})
+	wasm, err := CompileWorkflowToWasm(context.Background(), wasmPath, WorkflowCompileOptions{StripSymbols: true, AllowScripts: true})
 	require.NoError(t, err)
 	assert.NotEmpty(t, wasm)
 
@@ -132,14 +138,14 @@ func TestCompileWorkflowToWasm_Wasm_Fails(t *testing.T) {
 		wasmPath := filepath.Join(wasmDir, "workflow.wasm")
 		require.NoError(t, os.WriteFile(wasmPath, []byte("not really wasm"), 0600))
 
-		_, err := CompileWorkflowToWasm(context.Background(), wasmPath, WorkflowCompileOptions{StripSymbols: true})
+		_, err := CompileWorkflowToWasm(context.Background(), wasmPath, WorkflowCompileOptions{StripSymbols: true, AllowScripts: true})
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "no Makefile found")
 	})
 
 	t.Run("make_build_fails", func(t *testing.T) {
 		path := deployTestdataPath("wasm_make_fails", "wasm", "workflow.wasm")
-		_, err := CompileWorkflowToWasm(context.Background(), path, WorkflowCompileOptions{StripSymbols: true})
+		_, err := CompileWorkflowToWasm(context.Background(), path, WorkflowCompileOptions{StripSymbols: true, AllowScripts: true})
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "failed to compile workflow")
 		assert.Contains(t, err.Error(), "build output:")
@@ -174,7 +180,7 @@ func TestCompileWorkflowToWasm_TS_Success(t *testing.T) {
   "include": ["main.ts"]
 }
 `), 0600))
-	wasm, err := CompileWorkflowToWasm(context.Background(), mainPath, WorkflowCompileOptions{StripSymbols: true})
+	wasm, err := CompileWorkflowToWasm(context.Background(), mainPath, WorkflowCompileOptions{StripSymbols: true, AllowScripts: true})
 	if err != nil {
 		t.Skipf("TS compile failed (published cre-sdk may lack full layout): %v", err)
 	}

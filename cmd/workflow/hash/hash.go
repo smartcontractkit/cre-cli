@@ -18,17 +18,21 @@ import (
 )
 
 type Inputs struct {
-	ForUser           string
-	WasmPath          string
-	ConfigPath        string
-	WorkflowName      string
-	WorkflowPath      string
+	ForUser      string
+	WasmPath     string
+	ConfigPath   string
+	WorkflowName string
+	WorkflowPath string
+	// WorkflowDir is the folder WorkflowPath is relative to. Empty means the current directory.
+	WorkflowDir       string
 	OwnerFromSettings string
 	PrivateKey        string // #nosec G117 -- CLI flag for optional signing key input
 	SkipTypeChecks    bool
 	NoMinify          bool
-	RegistryType      settings.RegistryType
-	DerivedOwner      string
+	// AllowScripts lets the build run Makefiles and package scripts. False refuses them.
+	AllowScripts bool
+	RegistryType settings.RegistryType
+	DerivedOwner string
 }
 
 func New(runtimeContext *runtime.Context) *cobra.Command {
@@ -60,6 +64,7 @@ func New(runtimeContext *runtime.Context) *cobra.Command {
 				PrivateKey:        s.User.PrivateKey(settings.EVM),
 				SkipTypeChecks:    v.GetBool(cmdcommon.SkipTypeChecksCLIFlag),
 				NoMinify:          v.GetBool(cmdcommon.NoMinifyCLIFlag),
+				AllowScripts:      true, // `hash` builds the user's own project
 				RegistryType:      registryType,
 				DerivedOwner:      runtimeContext.DerivedWorkflowOwner,
 			}
@@ -84,20 +89,42 @@ func New(runtimeContext *runtime.Context) *cobra.Command {
 	return hashCmd
 }
 
+// Hashes holds the values computed by Compute.
+type Hashes struct {
+	Binary   string
+	Config   string
+	Workflow string
+}
+
+// Execute computes the hashes and prints them.
 func Execute(ctx context.Context, inputs Inputs) error {
-	rawBinary, err := loadBinary(ctx, inputs.WasmPath, inputs.WorkflowPath, inputs.SkipTypeChecks, inputs.NoMinify)
+	h, err := Compute(ctx, inputs)
 	if err != nil {
 		return err
+	}
+
+	ui.Dim(fmt.Sprintf("Binary hash:   %s", h.Binary))
+	ui.Dim(fmt.Sprintf("Config hash:   %s", h.Config))
+	ui.Dim(fmt.Sprintf("Workflow hash: %s", h.Workflow))
+
+	return nil
+}
+
+// Compute builds the workflow and returns its binary, config and workflow hashes.
+func Compute(ctx context.Context, inputs Inputs) (*Hashes, error) {
+	rawBinary, err := loadBinary(ctx, inputs.WasmPath, inputs.WorkflowDir, inputs.WorkflowPath, inputs.SkipTypeChecks, inputs.NoMinify, inputs.AllowScripts)
+	if err != nil {
+		return nil, err
 	}
 
 	binary, err := cmdcommon.CompressBrotli(rawBinary)
 	if err != nil {
-		return fmt.Errorf("failed to compress binary: %w", err)
+		return nil, fmt.Errorf("failed to compress binary: %w", err)
 	}
 
 	config, err := loadConfig(ctx, inputs.ConfigPath)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	ownerAddress, err := ResolveOwnerForRegistry(
@@ -108,7 +135,7 @@ func Execute(ctx context.Context, inputs Inputs) error {
 		inputs.DerivedOwner,
 	)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	binaryHash := cmdcommon.HashBytes(binary)
@@ -116,14 +143,10 @@ func Execute(ctx context.Context, inputs Inputs) error {
 
 	workflowID, err := workflowUtils.GenerateWorkflowIDFromStrings(ownerAddress, inputs.WorkflowName, binary, config, "")
 	if err != nil {
-		return fmt.Errorf("failed to generate workflow hash: %w", err)
+		return nil, fmt.Errorf("failed to generate workflow hash: %w", err)
 	}
 
-	ui.Dim(fmt.Sprintf("Binary hash:   %s", binaryHash))
-	ui.Dim(fmt.Sprintf("Config hash:   %s", configHash))
-	ui.Dim(fmt.Sprintf("Workflow hash: %s", workflowID))
-
-	return nil
+	return &Hashes{Binary: binaryHash, Config: configHash, Workflow: workflowID}, nil
 }
 
 func ResolveOwner(forUser, ownerFromSettings, privateKey string) (string, error) {
@@ -193,7 +216,7 @@ func isPrivateRegistryID(deploymentRegistry string) bool {
 	return strings.EqualFold(deploymentRegistry, "private")
 }
 
-func loadBinary(ctx context.Context, wasmFlag, workflowPathFromSettings string, skipTypeChecks bool, noMinify bool) ([]byte, error) {
+func loadBinary(ctx context.Context, wasmFlag, workflowDir, workflowPathFromSettings string, skipTypeChecks bool, noMinify bool, allowScripts bool) ([]byte, error) {
 	if wasmFlag != "" {
 		if cmdcommon.IsURL(wasmFlag) {
 			ui.Dim("Fetching WASM binary from URL...")
@@ -213,9 +236,12 @@ func loadBinary(ctx context.Context, wasmFlag, workflowPathFromSettings string, 
 		return cmdcommon.EnsureRawWasm(data)
 	}
 
-	workflowDir, err := os.Getwd()
-	if err != nil {
-		return nil, fmt.Errorf("workflow directory: %w", err)
+	if workflowDir == "" {
+		cwd, err := os.Getwd()
+		if err != nil {
+			return nil, fmt.Errorf("workflow directory: %w", err)
+		}
+		workflowDir = cwd
 	}
 	resolvedWorkflowPath, err := cmdcommon.ResolveWorkflowPath(workflowDir, workflowPathFromSettings)
 	if err != nil {
@@ -228,6 +254,7 @@ func loadBinary(ctx context.Context, wasmFlag, workflowPathFromSettings string, 
 		StripSymbols:   true,
 		SkipTypeChecks: skipTypeChecks,
 		NoMinify:       noMinify,
+		AllowScripts:   allowScripts,
 	})
 	spinner.Stop()
 	if err != nil {

@@ -67,6 +67,7 @@ func execute(ctx context.Context, workflowFolder, outputPath string, skipTypeChe
 		StripSymbols:   true,
 		SkipTypeChecks: skipTypeChecks,
 		NoMinify:       noMinify,
+		AllowScripts:   true, // builds the user's own project
 	})
 	if err != nil {
 		ui.Error("Build failed:")

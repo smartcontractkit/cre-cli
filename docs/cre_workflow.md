@@ -44,4 +44,5 @@ cre workflow [optional flags]
 * [cre workflow pause](cre_workflow_pause.md)	 - Pauses workflow on the Workflow Registry contract
 * [cre workflow simulate](cre_workflow_simulate.md)	 - Simulates a workflow
 * [cre workflow supported-chains](cre_workflow_supported-chains.md)	 - List chains, forwarder addresses and mock forwarder addresses for your tenant
+* [cre workflow verify](cre_workflow_verify.md)	 - Verifies that a workflow folder builds to the deployed workflow hash
 

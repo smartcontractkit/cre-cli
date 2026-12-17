@@ -16,6 +16,7 @@ import (
 	"github.com/smartcontractkit/cre-cli/cmd/workflow/simulate"
 	supported_chains "github.com/smartcontractkit/cre-cli/cmd/workflow/supported_chains"
 	"github.com/smartcontractkit/cre-cli/cmd/workflow/test"
+	"github.com/smartcontractkit/cre-cli/cmd/workflow/verify"
 	"github.com/smartcontractkit/cre-cli/internal/runtime"
 )
 
@@ -35,6 +36,7 @@ func New(runtimeContext *runtime.Context) *cobra.Command {
 	workflowCmd.AddCommand(test.New(runtimeContext))
 	workflowCmd.AddCommand(deploy.New(runtimeContext))
 	workflowCmd.AddCommand(hash.New(runtimeContext))
+	workflowCmd.AddCommand(verify.New(runtimeContext))
 	workflowCmd.AddCommand(simulate.New(runtimeContext))
 	workflowCmd.AddCommand(limits.New())
 	workflowCmd.AddCommand(workflowlist.New(runtimeContext))
