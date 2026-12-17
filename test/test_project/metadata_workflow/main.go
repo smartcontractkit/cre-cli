@@ -15,8 +15,8 @@ type Config struct {
 	Schedule string `json:"schedule"`
 }
 
-// metadata uses the TypeScript field names, which is what the metadatashape
-// contract checks (see internal/testutil/metadatashape).
+// metadata is what the workflow returns, with the field names the TypeScript SDK uses. It is
+// read by TestSimulateExecutionMetadata in cmd/workflow/simulate.
 type metadata struct {
 	WorkflowID    string `json:"workflowID"`
 	ExecutionID   string `json:"executionID"`

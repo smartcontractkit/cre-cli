@@ -48,6 +48,12 @@ import (
 const WorkflowExecutionTimeout = 5 * time.Minute
 const defaultHTTPTriggerServerPort = 2000
 
+// executionMetadataWindowEnd is the end of the window that opens execution metadata in
+// simulation. The engine's FeatureExecutionMetadataActivePeriod is a closed [lower, upper]
+// time range, so it needs an upper bound: any date comfortably in the future works. This one
+// is kept before 2100, which is where the engine's default "disabled" window starts.
+var executionMetadataWindowEnd = time.Date(2099, 12, 31, 23, 59, 59, 0, time.UTC)
+
 type Inputs struct {
 	WasmPath     string `validate:"omitempty,file,ascii,max=97" cli:"--wasm"`
 	WorkflowPath string `validate:"required,workflow_path_read"`
@@ -794,10 +800,7 @@ func run(
 			// the metadata. The window starts at the zero time, which is what an execution
 			// without a timestamp is checked against, so it holds whether or not execution
 			// timestamps are enabled.
-			cfg.FeatureExecutionMetadataActivePeriod = commonsettings.TimeRange(
-				time.Time{},
-				time.Date(2099, 12, 31, 23, 59, 59, 0, time.UTC),
-			)
+			cfg.FeatureExecutionMetadataActivePeriod = commonsettings.TimeRange(time.Time{}, executionMetadataWindowEnd)
 		},
 	})
 
