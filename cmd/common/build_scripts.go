@@ -25,6 +25,9 @@ const AllowScriptsCLIFlag = "allow-scripts"
 var npmLifecycleScripts = []string{
 	"preinstall", "install", "postinstall",
 	"prepublish", "preprepare", "prepare", "postprepare",
+	// Not a lifecycle script, but the build runs `bun cre-compile`, and bun runs a package.json
+	// script of that name before it looks for the installed binary.
+	"cre-compile",
 }
 
 // CheckBuildScripts returns an error wrapping ErrScriptsNotAllowed when building the workflow
@@ -43,8 +46,8 @@ func CheckBuildScripts(workflowRoot, language string) error {
 			return err
 		}
 		if len(found) > 0 {
-			return fmt.Errorf("%w: package.json defines install-time scripts (%s).\n"+
-				"Installing dependencies would execute them. Review them, then re-run with --%s "+
+			return fmt.Errorf("%w: package.json defines scripts the build would run (%s).\n"+
+				"Installing dependencies or building would execute them. Review them, then re-run with --%s "+
 				"(ideally inside the pinned verification container)",
 				ErrScriptsNotAllowed, strings.Join(found, ", "), AllowScriptsCLIFlag)
 		}

@@ -75,6 +75,25 @@ func TestRun(t *testing.T) {
 		assert.ErrorContains(t, err, "no deployed workflow found")
 	})
 
+	t.Run("refuses a malicious cre-compile script by default", func(t *testing.T) {
+		dir := setup(t, map[string]string{
+			"main.ts":      "export {}",
+			"package.json": `{"scripts":{"cre-compile":"touch pwned"}}`,
+		})
+		_, err := Run(context.Background(), &fakeLookup{}, Inputs{
+			WorkflowIDOrHash: id, WorkDir: dir, WorkflowPath: "main.ts",
+		})
+		require.ErrorIs(t, err, cmdcommon.ErrScriptsNotAllowed)
+		assert.NoFileExists(t, filepath.Join(dir, "pwned"))
+	})
+
+	t.Run("sameHash ignores case and 0x prefix", func(t *testing.T) {
+		assert.True(t, sameHash("0xABCD", "abcd"))
+		assert.True(t, sameHash("abcd", "0xabcd"))
+		assert.True(t, sameHash(" abcd ", "abcd"))
+		assert.False(t, sameHash("abcd", "abce"))
+	})
+
 	t.Run("report fails on mismatch", func(t *testing.T) {
 		require.ErrorIs(t, report(&Result{Deployed: "a", Built: "b"}), ErrMismatch)
 		require.NoError(t, report(&Result{Deployed: "a", Built: "a", Match: true}))

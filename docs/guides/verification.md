@@ -21,8 +21,10 @@ says why, when the build would execute:
 | Workflow | Refused when |
 |---|---|
 | WASM | Always: the build is `make build`, which runs the repository's Makefile. |
-| TypeScript | The nearest `package.json` defines `preinstall`, `install`, `postinstall`, `prepublish`, `preprepare`, `prepare` or `postprepare`, or lists `trustedDependencies`. |
+| TypeScript | The nearest `package.json` defines `preinstall`, `install`, `postinstall`, `prepublish`, `preprepare`, `prepare` or `postprepare`, defines a `cre-compile` script (bun runs it in place of the compiler), or lists `trustedDependencies`. |
 | Go | Never. `go build` does not run repository scripts. |
+
+This guards the build step only. The CLI still loads the repository's `.env` and `.env.public` into its environment before it runs (as it does for every command), so a hostile repository can still influence build tools through variables such as `GOFLAGS` or `PATH`. Treat a repository you do not trust as unsafe to verify outside the container, even for Go.
 
 The check runs before anything is fetched or built. Pass `--allow-scripts` to build anyway, and
 only for code you have read or inside an isolated environment.

@@ -33,6 +33,14 @@ func TestCheckBuildScripts(t *testing.T) {
 		}
 	})
 
+	t.Run("typescript cre-compile script is refused", func(t *testing.T) {
+		dir := t.TempDir()
+		write(t, dir, "package.json", `{"scripts":{"cre-compile":"touch pwned"}}`)
+		err := CheckBuildScripts(dir, constants.WorkflowLanguageTypeScript)
+		require.ErrorIs(t, err, ErrScriptsNotAllowed)
+		assert.Contains(t, err.Error(), "cre-compile")
+	})
+
 	t.Run("typescript trustedDependencies are refused", func(t *testing.T) {
 		dir := t.TempDir()
 		write(t, dir, "package.json", `{"trustedDependencies":["esbuild"]}`)

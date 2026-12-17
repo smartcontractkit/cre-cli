@@ -120,8 +120,15 @@ func Run(ctx context.Context, lookup Lookup, in Inputs) (*Result, error) {
 		Dirty:    dirty,
 		Deployed: deployed.WorkflowID,
 		Built:    hashes.Workflow,
-		Match:    strings.EqualFold(deployed.WorkflowID, hashes.Workflow),
+		Match:    sameHash(deployed.WorkflowID, hashes.Workflow),
 	}, nil
+}
+
+// sameHash compares workflow IDs regardless of case and 0x prefix: the platform and the CLI do
+// not agree on the encoding.
+func sameHash(a, b string) bool {
+	trim := func(s string) string { return strings.TrimPrefix(strings.ToLower(strings.TrimSpace(s)), "0x") }
+	return trim(a) == trim(b)
 }
 
 func fetchDeployed(ctx context.Context, lookup Lookup, id string) (*Deployed, error) {
