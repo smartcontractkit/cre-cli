@@ -18,19 +18,21 @@ import (
 )
 
 type Inputs struct {
-	ForUser           string
-	WasmPath          string
-	ConfigPath        string
-	WorkflowName      string
-	WorkflowPath      string
+	ForUser      string
+	WasmPath     string
+	ConfigPath   string
+	WorkflowName string
+	WorkflowPath string
+	// WorkflowDir is the folder WorkflowPath is relative to. Empty means the current directory.
+	WorkflowDir       string
 	OwnerFromSettings string
 	PrivateKey        string // #nosec G117 -- CLI flag for optional signing key input
 	SkipTypeChecks    bool
 	NoMinify          bool
-	// DisallowScripts makes the build refuse Makefile builds and package lifecycle scripts.
-	DisallowScripts bool
-	RegistryType    settings.RegistryType
-	DerivedOwner    string
+	// AllowScripts lets the build run Makefiles and package scripts. False refuses them.
+	AllowScripts bool
+	RegistryType settings.RegistryType
+	DerivedOwner string
 }
 
 func New(runtimeContext *runtime.Context) *cobra.Command {
@@ -62,6 +64,7 @@ func New(runtimeContext *runtime.Context) *cobra.Command {
 				PrivateKey:        s.User.PrivateKey(settings.EVM),
 				SkipTypeChecks:    v.GetBool(cmdcommon.SkipTypeChecksCLIFlag),
 				NoMinify:          v.GetBool(cmdcommon.NoMinifyCLIFlag),
+				AllowScripts:      true, // `hash` builds the user's own project
 				RegistryType:      registryType,
 				DerivedOwner:      runtimeContext.DerivedWorkflowOwner,
 			}
@@ -109,7 +112,7 @@ func Execute(ctx context.Context, inputs Inputs) error {
 
 // Compute builds the workflow and returns its binary, config and workflow hashes.
 func Compute(ctx context.Context, inputs Inputs) (*Hashes, error) {
-	rawBinary, err := loadBinary(ctx, inputs.WasmPath, inputs.WorkflowPath, inputs.SkipTypeChecks, inputs.NoMinify, inputs.DisallowScripts)
+	rawBinary, err := loadBinary(ctx, inputs.WasmPath, inputs.WorkflowDir, inputs.WorkflowPath, inputs.SkipTypeChecks, inputs.NoMinify, inputs.AllowScripts)
 	if err != nil {
 		return nil, err
 	}
@@ -213,7 +216,7 @@ func isPrivateRegistryID(deploymentRegistry string) bool {
 	return strings.EqualFold(deploymentRegistry, "private")
 }
 
-func loadBinary(ctx context.Context, wasmFlag, workflowPathFromSettings string, skipTypeChecks bool, noMinify bool, disallowScripts bool) ([]byte, error) {
+func loadBinary(ctx context.Context, wasmFlag, workflowDir, workflowPathFromSettings string, skipTypeChecks bool, noMinify bool, allowScripts bool) ([]byte, error) {
 	if wasmFlag != "" {
 		if cmdcommon.IsURL(wasmFlag) {
 			ui.Dim("Fetching WASM binary from URL...")
@@ -233,9 +236,12 @@ func loadBinary(ctx context.Context, wasmFlag, workflowPathFromSettings string, 
 		return cmdcommon.EnsureRawWasm(data)
 	}
 
-	workflowDir, err := os.Getwd()
-	if err != nil {
-		return nil, fmt.Errorf("workflow directory: %w", err)
+	if workflowDir == "" {
+		cwd, err := os.Getwd()
+		if err != nil {
+			return nil, fmt.Errorf("workflow directory: %w", err)
+		}
+		workflowDir = cwd
 	}
 	resolvedWorkflowPath, err := cmdcommon.ResolveWorkflowPath(workflowDir, workflowPathFromSettings)
 	if err != nil {
@@ -245,10 +251,10 @@ func loadBinary(ctx context.Context, wasmFlag, workflowPathFromSettings string, 
 	spinner := ui.NewSpinner()
 	spinner.Start("Compiling workflow...")
 	wasmBytes, err := cmdcommon.CompileWorkflowToWasm(ctx, resolvedWorkflowPath, cmdcommon.WorkflowCompileOptions{
-		StripSymbols:    true,
-		SkipTypeChecks:  skipTypeChecks,
-		NoMinify:        noMinify,
-		DisallowScripts: disallowScripts,
+		StripSymbols:   true,
+		SkipTypeChecks: skipTypeChecks,
+		NoMinify:       noMinify,
+		AllowScripts:   allowScripts,
 	})
 	spinner.Stop()
 	if err != nil {

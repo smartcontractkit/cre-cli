@@ -9,7 +9,7 @@ Fetches the deployed workflow hash for --workflow-id, builds the workflow in the
 Building runs repository-controlled code, so by default verify refuses to run a `make build`
 or package lifecycle scripts (preinstall, postinstall, prepare, trustedDependencies). TypeScript
 dependencies are installed with `bun install --ignore-scripts`. Pass --allow-scripts only for
-code you trust, or inside the pinned verification container (see docs/guides/verification.md).
+code you have read, ideally in a disposable container with no credentials (see docs/guides/verification.md).
 
 ```
 cre workflow verify <workflow-folder-path> [optional flags]
@@ -25,7 +25,7 @@ cre workflow verify <workflow-folder-path> [optional flags]
 ### Options
 
 ```
-      --allow-scripts        Allow the build to run make build and package install scripts (only for trusted code or inside the verification container)
+      --allow-scripts        Allow the build to run make build and package scripts (only for code you have read, ideally in a disposable container)
       --config string        Override the config file path from workflow.yaml
   -h, --help                 help for verify
       --no-minify            Disable JS minification for TypeScript workflow builds

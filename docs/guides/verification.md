@@ -21,13 +21,13 @@ says why, when the build would execute:
 | Workflow | Refused when |
 |---|---|
 | WASM | Always: the build is `make build`, which runs the repository's Makefile. |
-| TypeScript | The nearest `package.json` defines `preinstall`, `install`, `postinstall`, `prepublish`, `preprepare`, `prepare` or `postprepare`, defines a `cre-compile` script (bun runs it in place of the compiler), or lists `trustedDependencies`. |
-| Go | Never. `go build` does not run repository scripts. |
+| TypeScript | Any `package.json` from the workflow folder up to the git root defines `preinstall`, `install`, `postinstall`, `prepublish`, `preprepare`, `prepare` or `postprepare`, defines a `cre-compile` script (bun runs it in place of the compiler), or lists `trustedDependencies`; or a `bunfig.toml` exists there (it can preload code into every `bun run`, including the compiler). | |
+| Go | Not refused: `go build` does not run repository scripts. See the note below about the environment. |
 
 This guards the build step only. The CLI still loads the repository's `.env` and `.env.public` into its environment before it runs (as it does for every command), so a hostile repository can still influence build tools through variables such as `GOFLAGS` or `PATH`. Treat a repository you do not trust as unsafe to verify outside the container, even for Go.
 
 The check runs before anything is fetched or built. Pass `--allow-scripts` to build anyway, and
-only for code you have read or inside an isolated environment.
+only for code you have read, and ideally in a disposable container with no credentials.
 
 ## TypeScript installs
 
@@ -38,8 +38,12 @@ Without scripts, a package that downloads or compiles a native binary in its ins
 binary, and the build fails. This is the usual failure; the fix is to review the package and
 re-run with `--allow-scripts` in an isolated environment.
 
-## Running with `--allow-scripts` safely
+## Running with `--allow-scripts`
 
-Run it in a disposable container with no credentials: no `.env`, no `~/.cre`, no cloud or SSH
-credentials mounted, and no network once the repository and dependencies are fetched. The pinned
-verification image is not published yet; its digest will be listed here when it is.
+Only use it on code you have read. A WASM workflow built with `make` cannot be verified without it.
+For anything you do not fully trust, run in a disposable container with no credentials: no `.env`,
+no `~/.cre`, no cloud or SSH credentials mounted, and no network once the repository and
+dependencies are fetched.
+
+A pinned, published verification image is planned and does not exist yet. Until it does, this
+guide cannot give a digest and users must set up such a container themselves.

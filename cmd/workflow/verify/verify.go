@@ -31,7 +31,9 @@ type Inputs struct {
 	SkipTypeChecks   bool
 	NoMinify         bool
 	AllowScripts     bool
-	// WorkDir is the workflow folder to build (defaults to the current directory).
+	// WorkDir is the workflow folder to build. The CLI has already changed into the folder given
+	// on the command line before Run is called, so the default (the current directory) is that
+	// folder; the check, the install and the build all use this one directory.
 	WorkDir string
 }
 
@@ -97,18 +99,19 @@ func Run(ctx context.Context, lookup Lookup, in Inputs) (*Result, error) {
 		err := cmdcommon.InstallTSDependencies(ctx, root, in.AllowScripts)
 		spinner.Stop()
 		if err != nil {
-			return nil, fmt.Errorf("%w\n(some packages need install scripts to build; see docs/guides/verification.md, or pass --%s inside the verification container)", err, cmdcommon.AllowScriptsCLIFlag)
+			return nil, fmt.Errorf("%w\n(some packages need install scripts to build; see docs/guides/verification.md. If you have read them, pass --%s in a disposable container)", err, cmdcommon.AllowScriptsCLIFlag)
 		}
 	}
 
 	hashes, err := hash.Compute(ctx, hash.Inputs{
-		ForUser:         deployed.OwnerAddress,
-		ConfigPath:      in.ConfigPath,
-		WorkflowName:    deployed.Name,
-		WorkflowPath:    in.WorkflowPath,
-		SkipTypeChecks:  in.SkipTypeChecks,
-		NoMinify:        in.NoMinify,
-		DisallowScripts: !in.AllowScripts,
+		ForUser:        deployed.OwnerAddress,
+		ConfigPath:     in.ConfigPath,
+		WorkflowName:   deployed.Name,
+		WorkflowPath:   in.WorkflowPath,
+		WorkflowDir:    workDir,
+		SkipTypeChecks: in.SkipTypeChecks,
+		NoMinify:       in.NoMinify,
+		AllowScripts:   in.AllowScripts,
 	})
 	if err != nil {
 		return nil, err
@@ -171,7 +174,7 @@ func New(runtimeContext *runtime.Context) *cobra.Command {
 Building runs repository-controlled code, so by default verify refuses to run a ` + "`make build`" + `
 or package lifecycle scripts (preinstall, postinstall, prepare, trustedDependencies). TypeScript
 dependencies are installed with ` + "`bun install --ignore-scripts`" + `. Pass --allow-scripts only for
-code you trust, or inside the pinned verification container (see docs/guides/verification.md).`,
+code you have read, ideally in a disposable container with no credentials (see docs/guides/verification.md).`,
 		Example: `  cre workflow verify ./my-workflow --workflow-id 00ab...ef
   cre workflow verify ./my-workflow --workflow-id 00ab...ef --allow-scripts`,
 		Args: cobra.ExactArgs(1),
@@ -204,7 +207,7 @@ code you trust, or inside the pinned verification container (see docs/guides/ver
 	cmd.Flags().StringVar(&workflowID, "workflow-id", "", "Deployed workflow ID (64-character hex hash) to verify against")
 	_ = cmd.MarkFlagRequired("workflow-id")
 	cmd.Flags().BoolVar(&allowScripts, cmdcommon.AllowScriptsCLIFlag, false,
-		"Allow the build to run make build and package install scripts (only for trusted code or inside the verification container)")
+		"Allow the build to run make build and package scripts (only for code you have read, ideally in a disposable container)")
 	cmd.Flags().Bool(cmdcommon.SkipTypeChecksCLIFlag, false, "Skip TypeScript project typecheck during compilation")
 	cmd.Flags().Bool(cmdcommon.NoMinifyCLIFlag, false, "Disable JS minification for TypeScript workflow builds")
 	cmd.Flags().String("config", "", "Override the config file path from workflow.yaml")

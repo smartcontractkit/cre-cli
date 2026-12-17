@@ -341,6 +341,7 @@ func (h *handler) Execute(ctx context.Context, inputs Inputs) error {
 			StripSymbols:   false,
 			SkipTypeChecks: inputs.SkipTypeChecks,
 			NoMinify:       inputs.NoMinify,
+			AllowScripts:   true, // builds the user's own project
 		})
 		spinner.Stop()
 		if err != nil {

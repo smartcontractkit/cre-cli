@@ -32,36 +32,62 @@ var npmLifecycleScripts = []string{
 
 // CheckBuildScripts returns an error wrapping ErrScriptsNotAllowed when building the workflow
 // rooted at workflowRoot would execute repository-controlled code: a Makefile build for WASM
-// workflows, or lifecycle scripts / trusted dependencies for TypeScript workflows.
+// workflows, or, for TypeScript workflows, package scripts, trusted dependencies or a bunfig.toml
+// (which can preload code into every `bun run`, including the compiler).
+//
+// For TypeScript it inspects every directory from workflowRoot up to the enclosing git root, so
+// the result does not depend on which package.json or bunfig.toml bun ends up reading (bun
+// resolves workspaces by walking up). Without a git root only workflowRoot itself is inspected.
 func CheckBuildScripts(workflowRoot, language string) error {
 	switch language {
 	case constants.WorkflowLanguageWasm:
 		return fmt.Errorf("%w: this workflow builds with `make build`, which executes the repository's Makefile.\n"+
 			"A third-party Makefile can run arbitrary commands on your machine. "+
-			"Review it, then re-run with --%s (ideally inside the pinned verification container)",
+			"Review it, then re-run with --%s (only for code you have read, ideally in a disposable container with no credentials)",
 			ErrScriptsNotAllowed, AllowScriptsCLIFlag)
 	case constants.WorkflowLanguageTypeScript:
-		found, err := packageScripts(workflowRoot)
+		found, err := tsBuildHooks(workflowRoot)
 		if err != nil {
 			return err
 		}
 		if len(found) > 0 {
-			return fmt.Errorf("%w: package.json defines scripts the build would run (%s).\n"+
+			return fmt.Errorf("%w: the project defines things the build would run (%s).\n"+
 				"Installing dependencies or building would execute them. Review them, then re-run with --%s "+
-				"(ideally inside the pinned verification container)",
+				"(only for code you have read, ideally in a disposable container with no credentials)",
 				ErrScriptsNotAllowed, strings.Join(found, ", "), AllowScriptsCLIFlag)
 		}
 	}
 	return nil
 }
 
-// packageScripts lists lifecycle scripts and trustedDependencies in the nearest package.json.
-func packageScripts(dir string) ([]string, error) {
-	pkgPath, err := findUp(dir, "package.json")
+// tsBuildHooks lists build-time code hooks in root and its ancestors up to the git root.
+func tsBuildHooks(root string) ([]string, error) {
+	dirs, err := dirsUpToGitRoot(root)
 	if err != nil {
-		return nil, nil // no package.json: nothing to run
+		return nil, err
 	}
+	var found []string
+	for _, dir := range dirs {
+		hooks, err := packageHooks(filepath.Join(dir, "package.json"))
+		if err != nil {
+			return nil, err
+		}
+		found = append(found, hooks...)
+		if _, err := os.Stat(filepath.Join(dir, "bunfig.toml")); err == nil {
+			found = append(found, filepath.Join(dir, "bunfig.toml"))
+		}
+	}
+	sort.Strings(found)
+	return found, nil
+}
+
+// packageHooks lists lifecycle scripts, the cre-compile script and trustedDependencies in one
+// package.json. A missing file has none.
+func packageHooks(pkgPath string) ([]string, error) {
 	raw, err := os.ReadFile(pkgPath)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", pkgPath, err)
 	}
@@ -75,31 +101,32 @@ func packageScripts(dir string) ([]string, error) {
 	var found []string
 	for _, name := range npmLifecycleScripts {
 		if _, ok := pkg.Scripts[name]; ok {
-			found = append(found, name)
+			found = append(found, "package.json:"+name)
 		}
 	}
 	if len(pkg.TrustedDependencies) > 0 {
-		found = append(found, "trustedDependencies")
+		found = append(found, "package.json:trustedDependencies")
 	}
-	sort.Strings(found)
 	return found, nil
 }
 
-func findUp(dir, name string) (string, error) {
+// dirsUpToGitRoot returns dir and each ancestor up to and including the first one that contains
+// .git. When there is no such ancestor it returns only dir, so the search never wanders into
+// unrelated parents such as the user's home directory.
+func dirsUpToGitRoot(dir string) ([]string, error) {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	for {
-		p := filepath.Join(abs, name)
-		if _, err := os.Stat(p); err == nil {
-			return p, nil
+	var dirs []string
+	for cur := abs; ; cur = filepath.Dir(cur) {
+		dirs = append(dirs, cur)
+		if _, err := os.Stat(filepath.Join(cur, ".git")); err == nil {
+			return dirs, nil
 		}
-		parent := filepath.Dir(abs)
-		if parent == abs {
-			return "", os.ErrNotExist
+		if filepath.Dir(cur) == cur {
+			return []string{abs}, nil
 		}
-		abs = parent
 	}
 }
 

@@ -75,6 +75,7 @@ func (h *handler) Compile(ctx context.Context) error {
 		StripSymbols:   true,
 		SkipTypeChecks: h.inputs.SkipTypeChecks,
 		NoMinify:       h.inputs.NoMinify,
+		AllowScripts:   true, // builds the user's own project
 	})
 	if err != nil {
 		ui.Error("Build failed:")
