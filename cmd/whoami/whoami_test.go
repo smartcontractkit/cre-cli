@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rs/zerolog"
 
@@ -151,6 +152,79 @@ func TestHandlerExecute(t *testing.T) {
 						t.Errorf("log output missing %q; full logs:\n%s", snippet, logs)
 					}
 				}
+			}
+		})
+	}
+}
+
+func TestHandlerExecute_SignedIn(t *testing.T) {
+	tests := []struct {
+		name     string
+		creds    *credentials.Credentials
+		want     string
+		wantNone bool
+	}{
+		{
+			name:  "signed in days ago",
+			creds: &credentials.Credentials{Tokens: &credentials.CreLoginTokenSet{LoggedInAt: time.Now().Add(-(28*24 + 1) * time.Hour)}},
+			want:  "(28 days ago)",
+		},
+		{
+			name:  "signed in today",
+			creds: &credentials.Credentials{Tokens: &credentials.CreLoginTokenSet{LoggedInAt: time.Now().Add(-time.Hour)}},
+			want:  "(today)",
+		},
+		{
+			name:  "sign-in time not recorded",
+			creds: &credentials.Credentials{Tokens: &credentials.CreLoginTokenSet{}},
+			want:  "Signed in:         unknown",
+		},
+		{
+			name:     "API key",
+			creds:    &credentials.Credentials{APIKey: "key", AuthType: credentials.AuthTypeApiKey},
+			wantNone: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"data":{"getOrganization":{"organizationId":"org-42","displayName":"Alice's Org"}}}`))
+			}))
+			defer ts.Close()
+
+			var buf bytes.Buffer
+			logger := zerolog.New(&buf).Level(zerolog.InfoLevel)
+			rtCtx := &runtime.Context{
+				Credentials:    tc.creds,
+				Logger:         &logger,
+				EnvironmentSet: &environments.EnvironmentSet{GraphQLURL: ts.URL},
+			}
+
+			oldStdout := os.Stdout
+			r, w, _ := os.Pipe()
+			os.Stdout = w
+
+			err := whoami.NewHandler(rtCtx).Execute(context.Background())
+
+			w.Close()
+			os.Stdout = oldStdout
+			var output strings.Builder
+			_, _ = io.Copy(&output, r)
+
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			logs := output.String()
+			if tc.wantNone {
+				if strings.Contains(logs, "Signed in:") {
+					t.Errorf("expected no sign-in line; full logs:\n%s", logs)
+				}
+				return
+			}
+			if !strings.Contains(logs, tc.want) {
+				t.Errorf("log output missing %q; full logs:\n%s", tc.want, logs)
 			}
 		})
 	}
