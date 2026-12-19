@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/rs/zerolog"
 	"gopkg.in/yaml.v2"
@@ -22,6 +23,8 @@ type CreLoginTokenSet struct {
 	RefreshToken string `json:"refresh_token" yaml:"RefreshToken"` // #nosec G117 -- matches OAuth token response field
 	ExpiresIn    int    `json:"expires_in"    yaml:"ExpiresIn"`
 	TokenType    string `json:"token_type"    yaml:"TokenType"`
+	// LoggedInAt is when `cre login` completed. Token refreshes keep it, so it shows how old the session is.
+	LoggedInAt time.Time `json:"-" yaml:"LoggedInAt,omitempty"`
 }
 
 type Credentials struct {

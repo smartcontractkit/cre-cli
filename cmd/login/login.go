@@ -121,6 +121,8 @@ func (h *handler) execute(ctx context.Context) error {
 		return err
 	}
 
+	tokenSet.LoggedInAt = time.Now().UTC()
+
 	h.spinner.Update("Saving credentials...")
 	if err := credentials.SaveCredentials(tokenSet); err != nil {
 		h.spinner.StopAll()
