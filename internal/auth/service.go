@@ -81,6 +81,7 @@ func (s *OAuthService) RefreshToken(ctx context.Context, oldTokenSet *credential
 		RefreshToken: newRefresh,
 		ExpiresIn:    tr.ExpiresIn,
 		TokenType:    tr.TokenType,
+		LoggedInAt:   oldTokenSet.LoggedInAt,
 	}, nil
 }
 

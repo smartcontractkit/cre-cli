@@ -4,7 +4,7 @@ Show your current account details
 
 ### Synopsis
 
-Fetches your account details (email and organization ID).
+Fetches your account details (email and organization ID) and shows when you last ran cre login.
 
 ```
 cre whoami [optional flags]

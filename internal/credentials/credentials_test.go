@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rs/zerolog"
 
@@ -470,5 +471,52 @@ func TestDecodeJWTClaims_SafeDebugLogging(t *testing.T) {
 	}
 	if strings.Contains(logOutput, token) {
 		t.Fatalf("debug log leaked raw JWT token: %s", logOutput)
+	}
+}
+
+func TestSaveCredentials_KeepsLoggedInAt(t *testing.T) {
+	t.Setenv(CreApiKeyVar, "")
+	t.Setenv("HOME", t.TempDir())
+
+	loggedInAt := time.Date(2026, 11, 20, 14, 3, 0, 0, time.UTC)
+	if err := SaveCredentials(&CreLoginTokenSet{AccessToken: "token", LoggedInAt: loggedInAt}); err != nil {
+		t.Fatalf("failed to save credentials: %v", err)
+	}
+
+	cfg, err := New(testutil.NewTestLogger())
+	if err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+	if got := cfg.Tokens.LoggedInAt; !got.Equal(loggedInAt) {
+		t.Errorf("expected LoggedInAt %v, got %v", loggedInAt, got)
+	}
+}
+
+func TestSaveCredentials_OmitsUnknownLoggedInAt(t *testing.T) {
+	t.Setenv(CreApiKeyVar, "")
+	t.Setenv("HOME", t.TempDir())
+
+	if err := SaveCredentials(&CreLoginTokenSet{AccessToken: "token"}); err != nil {
+		t.Fatalf("failed to save credentials: %v", err)
+	}
+
+	path, err := creconfig.FilePath(ConfigFile)
+	if err != nil {
+		t.Fatalf("failed to get config path: %v", err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("failed to read config file: %v", err)
+	}
+	if strings.Contains(string(data), "LoggedInAt") {
+		t.Errorf("expected no LoggedInAt for an unknown sign-in time, got:\n%s", data)
+	}
+
+	cfg, err := New(testutil.NewTestLogger())
+	if err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+	if !cfg.Tokens.LoggedInAt.IsZero() {
+		t.Errorf("expected zero LoggedInAt, got %v", cfg.Tokens.LoggedInAt)
 	}
 }

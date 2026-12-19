@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/smartcontractkit/cre-cli/internal/constants"
 	"github.com/smartcontractkit/cre-cli/internal/credentials"
@@ -48,6 +49,31 @@ func TestRefreshToken_Success(t *testing.T) {
 	}
 	if tok.AccessToken != "new-access" || tok.RefreshToken != "new-refresh" {
 		t.Errorf("unexpected token set: %+v", tok)
+	}
+}
+
+func TestRefreshToken_KeepsLoggedInAt(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		err := json.NewEncoder(w).Encode(map[string]any{
+			"access_token":  "new-access",
+			"refresh_token": "new-refresh",
+		})
+		if err != nil {
+			t.Fatalf("failed to encode response: %v", err)
+		}
+	}))
+	defer ts.Close()
+
+	loggedInAt := time.Date(2026, 11, 20, 14, 3, 0, 0, time.UTC)
+	svc := NewOAuthService(testEnv(ts.URL))
+	old := &credentials.CreLoginTokenSet{RefreshToken: "old-refresh", LoggedInAt: loggedInAt}
+	tok, err := svc.RefreshToken(context.Background(), old)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !tok.LoggedInAt.Equal(loggedInAt) {
+		t.Errorf("expected LoggedInAt %v, got %v", loggedInAt, tok.LoggedInAt)
 	}
 }
 
