@@ -20,7 +20,7 @@ func New(runtimeCtx *runtime.Context) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "whoami",
 		Short: "Show your current account details",
-		Long:  "Fetches your account details (email and organization ID).",
+		Long:  "Fetches your account details (email and organization ID) and shows when you last ran cre login.",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			h := NewHandler(runtimeCtx)
