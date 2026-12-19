@@ -3,6 +3,7 @@ package whoami
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/machinebox/graphql"
 	"github.com/rs/zerolog"
@@ -115,8 +116,35 @@ func (h *Handler) Execute(ctx context.Context) error {
 		details = fmt.Sprintf("%s\nDeploy Access:     Not enabled", details)
 	}
 
+	// API keys have no session; a browser sign-in does, and it expires.
+	if h.credentials.APIKey == "" {
+		details = fmt.Sprintf("%s\nSigned in:         %s", details, signedIn(h.credentials.Tokens, time.Now()))
+	}
+
 	ui.Box(details)
 	ui.Line()
 
 	return nil
+}
+
+// signedIn describes when `cre login` last completed, so long-running hosts can tell how old the session is.
+func signedIn(tokens *credentials.CreLoginTokenSet, now time.Time) string {
+	if tokens == nil || tokens.LoggedInAt.IsZero() {
+		return "unknown (run 'cre login' to record it)"
+	}
+
+	at := tokens.LoggedInAt.UTC()
+	days := int(now.Sub(at).Hours() / 24)
+
+	var ago string
+	switch {
+	case days <= 0:
+		ago = "today"
+	case days == 1:
+		ago = "1 day ago"
+	default:
+		ago = fmt.Sprintf("%d days ago", days)
+	}
+
+	return fmt.Sprintf("%s (%s)", at.Format("2006-01-02 15:04 MST"), ago)
 }
