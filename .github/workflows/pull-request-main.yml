@@ -63,7 +63,10 @@ jobs:
     steps:
       - name: Install Bun
         run: |
-          curl -fsSL https://bun.sh/install | bash
+          # Pin Bun: 1.5.0 rejects `bun build --outfile=<input file>` ("Refusing
+          # to overwrite input file"), which breaks @chainlink/cre-sdk@1.25.0's
+          # compile script. Bump once the SDK ships a fix.
+          curl -fsSL https://bun.sh/install | bash -s "bun-v1.4.5"
           echo "$HOME/.bun/bin" >> "$GITHUB_PATH"
 
       - name: ci-test
@@ -95,7 +98,10 @@ jobs:
       - name: Install Bun (Linux)
         if: runner.os == 'Linux'
         run: |
-          curl -fsSL https://bun.sh/install | bash
+          # Pin Bun: 1.5.0 rejects `bun build --outfile=<input file>` ("Refusing
+          # to overwrite input file"), which breaks @chainlink/cre-sdk@1.25.0's
+          # compile script. Bump once the SDK ships a fix.
+          curl -fsSL https://bun.sh/install | bash -s "bun-v1.4.5"
           # ensure Bun is on PATH for later steps
           echo "$HOME/.bun/bin" >> "$GITHUB_PATH"
 
@@ -104,8 +110,10 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          # Install Bun using official Windows installer
-          powershell -c "irm bun.sh/install.ps1 | iex"
+          # Install Bun using official Windows installer. Pinned for the same
+          # reason as the Linux steps: 1.5.0 breaks @chainlink/cre-sdk@1.25.0's
+          # in-place `bun build`.
+          powershell -c "& ([scriptblock]::Create((irm bun.sh/install.ps1))) -Version 1.4.5"
           # ensure Bun is on PATH for later steps
           $bunBin = Join-Path $env:USERPROFILE ".bun\bin"
           $bunBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
