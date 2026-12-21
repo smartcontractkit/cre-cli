@@ -14,7 +14,7 @@ const (
 	MockKeystoneForwarderContractName = "MockKeystoneForwarder"
 
 	MaxSecretItemsPerPayload                    = 10
-	MaxVaultAllowlistDuration     time.Duration = 7 * 24 * time.Hour
+	MaxVaultAllowlistDuration     time.Duration = 2 * 24 * time.Hour // matches WorkflowRegistry maxExpiryLen on CRE prod
 	DefaultVaultAllowlistDuration time.Duration = 2 * 24 * time.Hour // 2 days
 
 	DefaultSethLogLevel = "error"
