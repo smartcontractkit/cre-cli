@@ -21,7 +21,11 @@ func isUint8Array(fl validator.FieldLevel) bool {
 		return false
 	}
 
-	decimalsArr := strings.Trim(decimalsArray, "[ ]")
+	trimmed := strings.TrimSpace(decimalsArray)
+	if len(trimmed) < 2 || trimmed[0] != '[' || trimmed[len(trimmed)-1] != ']' {
+		return false
+	}
+	decimalsArr := trimmed[1 : len(trimmed)-1]
 	decimalsStrArr := strings.Split(decimalsArr, ",")
 	for _, d := range decimalsStrArr {
 		d = strings.TrimSpace(d)

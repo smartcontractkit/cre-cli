@@ -43,6 +43,27 @@ func TestUint8Array(t *testing.T) {
 			wantErrorDetails: []string{"DecimalsArr must be a valid uint8 array wrapped within brackets: [-1, 0,0,1 ] "},
 		},
 		{
+			name:             "invalid uint8 string array - missing brackets",
+			input:            Uint8ArrayTestStruct{DecimalsArr: "8, 0, 1"},
+			wantError:        true,
+			wantErrorKeys:    []string{"Uint8ArrayTestStruct.DecimalsArr"},
+			wantErrorDetails: []string{"DecimalsArr must be a valid uint8 array wrapped within brackets: 8, 0, 1"},
+		},
+		{
+			name:             "invalid uint8 string array - missing closing bracket",
+			input:            Uint8ArrayTestStruct{DecimalsArr: "[8, 0, 1"},
+			wantError:        true,
+			wantErrorKeys:    []string{"Uint8ArrayTestStruct.DecimalsArr"},
+			wantErrorDetails: []string{"DecimalsArr must be a valid uint8 array wrapped within brackets: [8, 0, 1"},
+		},
+		{
+			name:             "invalid uint8 string array - extra nested brackets",
+			input:            Uint8ArrayTestStruct{DecimalsArr: "[[8, 0, 1]]"},
+			wantError:        true,
+			wantErrorKeys:    []string{"Uint8ArrayTestStruct.DecimalsArr"},
+			wantErrorDetails: []string{"DecimalsArr must be a valid uint8 array wrapped within brackets: [[8, 0, 1]]"},
+		},
+		{
 			name:             "invalid uint8 string array - empty array",
 			input:            Uint8ArrayTestStruct{DecimalsArr: "[ ] "},
 			wantError:        true,
