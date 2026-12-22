@@ -165,7 +165,7 @@ func TestSet_Create_KeyFromStdin(t *testing.T) {
 	h := handler(t, api, canaryKey+"\n", nil, false)
 
 	captureStdout(t, func() {
-		require.NoError(t, h.ExecuteSet(context.Background(), datadog.SetInputs{Site: "us1", NonInteractive: true}))
+		require.NoError(t, h.ExecuteSet(context.Background(), datadog.SetInputs{Site: "us1", NonInteractive: true, APIKeyStdin: true}))
 	})
 	assert.Equal(t, canaryKey, api.upsertedKey)
 	assert.Nil(t, api.upserts[0].Enabled, "export stays off unless asked")
@@ -227,7 +227,7 @@ func TestSet_InvalidKey_NeverEchoed(t *testing.T) {
 	api := &fakeAPI{}
 	h := handler(t, api, bad, nil, false)
 
-	err := h.ExecuteSet(context.Background(), datadog.SetInputs{Site: "us1", NonInteractive: true})
+	err := h.ExecuteSet(context.Background(), datadog.SetInputs{Site: "us1", NonInteractive: true, APIKeyStdin: true})
 	require.Error(t, err)
 	assert.NotContains(t, err.Error(), bad)
 	assert.Contains(t, err.Error(), "32 hexadecimal")
@@ -321,7 +321,7 @@ func TestSet_StdinThatNeverArrivesTimesOut(t *testing.T) {
 		LookupEnv:    func(string) (string, bool) { return "", false },
 	})
 
-	err := h.ExecuteSet(context.Background(), datadog.SetInputs{Site: "us1", NonInteractive: true})
+	err := h.ExecuteSet(context.Background(), datadog.SetInputs{Site: "us1", NonInteractive: true, APIKeyStdin: true})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "timed out")
 	assert.Empty(t, api.upserts)
@@ -345,36 +345,48 @@ func TestToggle_NotConfigured(t *testing.T) {
 	assert.Contains(t, err.Error(), "cre exporter datadog set")
 }
 
-func TestSet_PipedKeyBeatsEnvWhenTheyMatchAndConflictFails(t *testing.T) {
-	t.Parallel()
-	other := strings.Repeat("a", 32)
-
-	api := &fakeAPI{}
-	h := handler(t, api, canaryKey, map[string]string{datadog.APIKeyEnvVar: canaryKey}, false)
-	require.NoError(t, h.ExecuteSet(context.Background(), datadog.SetInputs{Site: "us1", Yes: true, NonInteractive: true, OutputFormat: "json"}))
-
-	api = &fakeAPI{}
-	h = handler(t, api, other, map[string]string{datadog.APIKeyEnvVar: canaryKey}, false)
-	err := h.ExecuteSet(context.Background(), datadog.SetInputs{Site: "us1", Yes: true, NonInteractive: true, OutputFormat: "json"})
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "different API keys")
-	assert.NotContains(t, err.Error(), canaryKey)
-	assert.NotContains(t, err.Error(), other)
-}
-
-func TestSet_PipedKeyUsedWhenEnvUnset(t *testing.T) {
-	t.Parallel()
-	api := &fakeAPI{}
-	h := handler(t, api, canaryKey+"\n", nil, false)
-	require.NoError(t, h.ExecuteSet(context.Background(), datadog.SetInputs{Site: "us1", Yes: true, NonInteractive: true, OutputFormat: "json"}))
-}
-
 func TestSet_JSONOutputIsValidWithPipedKey(t *testing.T) {
 	h := handler(t, &fakeAPI{}, canaryKey+"\n", nil, false)
 	out := captureStdout(t, func() {
-		require.NoError(t, h.ExecuteSet(context.Background(), datadog.SetInputs{Site: "us1", Yes: true, NonInteractive: true, OutputFormat: "json"}))
+		require.NoError(t, h.ExecuteSet(context.Background(), datadog.SetInputs{Site: "us1", Yes: true, NonInteractive: true, APIKeyStdin: true, OutputFormat: "json"}))
 	})
 	var v map[string]any
 	require.NoError(t, json.Unmarshal([]byte(out), &v), "stdout was: %q", out)
 	assert.Equal(t, "us1", v["site"])
+}
+
+func TestSet_APIKeyStdinBeatsEnv(t *testing.T) {
+	newKey := strings.Repeat("b", 32)
+	api := &fakeAPI{}
+	h := handler(t, api, newKey+"\n", map[string]string{datadog.APIKeyEnvVar: canaryKey}, false)
+	captureStdout(t, func() {
+		require.NoError(t, h.ExecuteSet(context.Background(), datadog.SetInputs{Site: "us1", Yes: true, NonInteractive: true, APIKeyStdin: true}))
+	})
+	assert.Equal(t, newKey, api.upsertedKey)
+}
+
+func TestSet_PipedStdinIsIgnoredWithoutFlag(t *testing.T) {
+	api := &fakeAPI{}
+	h := handler(t, api, strings.Repeat("b", 32)+"\n", map[string]string{datadog.APIKeyEnvVar: canaryKey}, false)
+	captureStdout(t, func() {
+		require.NoError(t, h.ExecuteSet(context.Background(), datadog.SetInputs{Site: "us1", Yes: true, NonInteractive: true}))
+	})
+	assert.Equal(t, canaryKey, api.upsertedKey)
+}
+
+func TestSet_APIKeyStdinErrors(t *testing.T) {
+	t.Run("stdin is a terminal", func(t *testing.T) {
+		api := &fakeAPI{}
+		err := handler(t, api, "", nil, true).ExecuteSet(context.Background(), datadog.SetInputs{Site: "us1", APIKeyStdin: true})
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "piped to stdin")
+		assert.Empty(t, api.upserts)
+	})
+	t.Run("stdin is empty", func(t *testing.T) {
+		api := &fakeAPI{}
+		err := handler(t, api, "  \n", map[string]string{datadog.APIKeyEnvVar: canaryKey}, false).ExecuteSet(context.Background(), datadog.SetInputs{Site: "us1", NonInteractive: true, APIKeyStdin: true})
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "stdin was empty")
+		assert.Empty(t, api.upserts, "must not fall back to the env key")
+	})
 }
