@@ -94,11 +94,39 @@ func TestErrorClassification(t *testing.T) {
 
 	t.Run("NOT_FOUND on Get is left as a plain error", func(t *testing.T) {
 		c := serve(t, func(w http.ResponseWriter, r *http.Request) {
-			respond(w, map[string]any{"errors": []any{map[string]any{"message": "NOT_FOUND: thing"}}})
+			respond(w, map[string]any{"errors": []any{map[string]any{"message": "destination not found", "extensions": map[string]any{"code": "NOT_FOUND"}}}})
 		})
 		_, err := c.Get(context.Background())
 		require.Error(t, err)
 		assert.NotErrorIs(t, err, exportdestinationclient.ErrNotFound)
+	})
+
+	t.Run("the platform's permission wording is forbidden, not unauthenticated", func(t *testing.T) {
+		c := serve(t, func(w http.ResponseWriter, r *http.Request) {
+			respond(w, map[string]any{"errors": []any{map[string]any{
+				"message":    "unauthorized: user does not have cre:export_destination:read permission",
+				"extensions": map[string]any{"code": "UNAUTHORIZED"},
+			}}})
+		})
+		_, err := c.Get(context.Background())
+		require.ErrorIs(t, err, exportdestinationclient.ErrForbidden)
+		assert.NotErrorIs(t, err, exportdestinationclient.ErrUnauthenticated)
+	})
+
+	t.Run("no auth is unauthenticated", func(t *testing.T) {
+		c := serve(t, func(w http.ResponseWriter, r *http.Request) {
+			respond(w, map[string]any{"errors": []any{map[string]any{"message": "unauthorized: no auth found"}}})
+		})
+		_, err := c.Get(context.Background())
+		require.ErrorIs(t, err, exportdestinationclient.ErrUnauthenticated)
+	})
+
+	t.Run("HTTP 401 is unauthenticated and 403 is forbidden", func(t *testing.T) {
+		for code, want := range map[int]error{401: exportdestinationclient.ErrUnauthenticated, 403: exportdestinationclient.ErrForbidden} {
+			c := serve(t, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(code) })
+			_, err := c.Get(context.Background())
+			require.ErrorIs(t, err, want, "status %d", code)
+		}
 	})
 
 	t.Run("an expired session is reported as unauthenticated", func(t *testing.T) {
@@ -178,7 +206,7 @@ func TestSetEnabled(t *testing.T) {
 
 	t.Run("maps NOT_FOUND", func(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			respond(w, map[string]any{"errors": []any{map[string]any{"message": "NOT_FOUND: no destination"}}})
+			respond(w, map[string]any{"errors": []any{map[string]any{"message": "destination not found", "extensions": map[string]any{"code": "NOT_FOUND"}}}})
 		}))
 		t.Cleanup(srv.Close)
 

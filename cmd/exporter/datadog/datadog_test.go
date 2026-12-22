@@ -344,3 +344,27 @@ func TestToggle_NotConfigured(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "cre exporter datadog set")
 }
+
+func TestSet_PipedKeyBeatsEnvWhenTheyMatchAndConflictFails(t *testing.T) {
+	t.Parallel()
+	other := strings.Repeat("a", 32)
+
+	api := &fakeAPI{}
+	h := handler(t, api, canaryKey, map[string]string{datadog.APIKeyEnvVar: canaryKey}, false)
+	require.NoError(t, h.ExecuteSet(context.Background(), datadog.SetInputs{Site: "us1", Yes: true, NonInteractive: true, OutputFormat: "json"}))
+
+	api = &fakeAPI{}
+	h = handler(t, api, other, map[string]string{datadog.APIKeyEnvVar: canaryKey}, false)
+	err := h.ExecuteSet(context.Background(), datadog.SetInputs{Site: "us1", Yes: true, NonInteractive: true, OutputFormat: "json"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "different API keys")
+	assert.NotContains(t, err.Error(), canaryKey)
+	assert.NotContains(t, err.Error(), other)
+}
+
+func TestSet_PipedKeyUsedWhenEnvUnset(t *testing.T) {
+	t.Parallel()
+	api := &fakeAPI{}
+	h := handler(t, api, canaryKey+"\n", nil, false)
+	require.NoError(t, h.ExecuteSet(context.Background(), datadog.SetInputs{Site: "us1", Yes: true, NonInteractive: true, OutputFormat: "json"}))
+}

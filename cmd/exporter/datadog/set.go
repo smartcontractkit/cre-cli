@@ -29,43 +29,71 @@ type SetInputs struct {
 // stdinKeyTimeout is long because a secret manager may wait for a passphrase before writing the key.
 const stdinKeyTimeout = 2 * time.Minute
 
-func (h *Handler) keyFromEnvOrStdin() (key exportdestinationclient.APIKey, found bool, err error) {
+// envProbeTimeout bounds the wait for stdin when the env var already supplies a key, so an
+// idle inherited stdin (CI) doesn't stall; piped input normally arrives well within it.
+const envProbeTimeout = 2 * time.Second
+
+// keyFromEnvOrStdin returns the key and where it came from. A piped key wins over the
+// env var; if both are present and differ it fails rather than guess.
+func (h *Handler) keyFromEnvOrStdin() (key exportdestinationclient.APIKey, source string, err error) {
+	var envKey exportdestinationclient.APIKey
+	haveEnv := false
 	if v, ok := h.lookupEnv(APIKeyEnvVar); ok && strings.TrimSpace(v) != "" {
-		key, err := exportdestinationclient.NewAPIKey(v)
+		envKey, err = exportdestinationclient.NewAPIKey(v)
 		if err != nil {
-			return key, true, fmt.Errorf("%s: %w", APIKeyEnvVar, err)
+			return envKey, "", fmt.Errorf("%s: %w", APIKeyEnvVar, err)
 		}
-		return key, true, nil
+		haveEnv = true
 	}
 
-	if h.stdinIsTTY || h.stdin == nil {
-		return exportdestinationclient.APIKey{}, false, nil
+	var stdinKey exportdestinationclient.APIKey
+	haveStdin := false
+	if !h.stdinIsTTY && h.stdin != nil {
+		wait := h.stdinTimeout
+		if haveEnv && envProbeTimeout < wait {
+			wait = envProbeTimeout
+		}
+		raw, timedOut, rerr := h.readStdin(wait)
+		switch {
+		case rerr != nil:
+			return key, "", fmt.Errorf("read API key from stdin: %w", rerr)
+		case timedOut && !haveEnv:
+			return key, "", fmt.Errorf("timed out after %s waiting for the API key on stdin; set %s or pipe the key in", wait, APIKeyEnvVar)
+		case !timedOut && strings.TrimSpace(raw) != "":
+			stdinKey, err = exportdestinationclient.NewAPIKey(raw)
+			if err != nil {
+				return stdinKey, "", fmt.Errorf("stdin: %w", err)
+			}
+			haveStdin = true
+		}
 	}
 
-	type readResult struct {
+	switch {
+	case haveStdin && haveEnv && stdinKey.Reveal() != envKey.Reveal():
+		return key, "", fmt.Errorf("%s and piped stdin hold different API keys; unset the variable or stop piping", APIKeyEnvVar)
+	case haveStdin:
+		return stdinKey, "stdin", nil
+	case haveEnv:
+		return envKey, APIKeyEnvVar, nil
+	}
+	return key, "", nil
+}
+
+func (h *Handler) readStdin(wait time.Duration) (data string, timedOut bool, err error) {
+	type result struct {
 		data []byte
 		err  error
 	}
-	ch := make(chan readResult, 1)
+	ch := make(chan result, 1)
 	go func() {
-		data, err := io.ReadAll(io.LimitReader(h.stdin, maxKeyInputBytes))
-		ch <- readResult{data, err}
+		d, e := io.ReadAll(io.LimitReader(h.stdin, maxKeyInputBytes))
+		ch <- result{d, e}
 	}()
 	select {
 	case r := <-ch:
-		if r.err != nil {
-			return exportdestinationclient.APIKey{}, false, fmt.Errorf("read API key from stdin: %w", r.err)
-		}
-		if strings.TrimSpace(string(r.data)) == "" {
-			return exportdestinationclient.APIKey{}, false, nil
-		}
-		key, err := exportdestinationclient.NewAPIKey(string(r.data))
-		if err != nil {
-			return key, true, fmt.Errorf("stdin: %w", err)
-		}
-		return key, true, nil
-	case <-time.After(h.stdinTimeout):
-		return exportdestinationclient.APIKey{}, false, fmt.Errorf("timed out after %s waiting for the API key on stdin; set %s or pipe the key in", h.stdinTimeout, APIKeyEnvVar)
+		return string(r.data), false, r.err
+	case <-time.After(wait):
+		return "", true, nil
 	}
 }
 
@@ -97,7 +125,8 @@ func (h *Handler) ExecuteSet(ctx context.Context, in SetInputs) error {
 		site = s
 	}
 
-	key, haveKey, err := h.keyFromEnvOrStdin()
+	key, keySource, err := h.keyFromEnvOrStdin()
+	haveKey := keySource != ""
 	if err != nil {
 		return err
 	}
@@ -112,6 +141,10 @@ func (h *Handler) ExecuteSet(ctx context.Context, in SetInputs) error {
 			"The hidden key prompt is off because " + why + "; run in an interactive terminal to use it",
 		})
 		return errors.New("no Datadog API key provided (the hidden prompt is unavailable because " + why + ")")
+	}
+
+	if haveKey {
+		ui.Dim("Using the API key from " + keySource)
 	}
 
 	spinner := ui.NewSpinner()
@@ -198,7 +231,7 @@ func newSetCmd(runtimeContext *runtime.Context) *cobra.Command {
 		Short: "Create the Datadog destination or replace its API key",
 		Long: `Create the Datadog export destination, or replace its API key.
 
-The key is read from ` + APIKeyEnvVar + `, piped stdin, or a hidden prompt.
+The key is read from piped stdin, ` + APIKeyEnvVar + `, or a hidden prompt.
 New destinations start with export off; pass --enable to turn it on.
 The site can't be changed after creation.`,
 		Example: "cre exporter datadog set --site us1\n" +
