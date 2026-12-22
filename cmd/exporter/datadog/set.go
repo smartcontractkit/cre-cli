@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"time"
 
@@ -143,8 +144,8 @@ func (h *Handler) ExecuteSet(ctx context.Context, in SetInputs) error {
 		return errors.New("no Datadog API key provided (the hidden prompt is unavailable because " + why + ")")
 	}
 
-	if haveKey {
-		ui.Dim("Using the API key from " + keySource)
+	if haveKey && in.OutputFormat != workflowresolve.OutputFormatJSON {
+		fmt.Fprintln(os.Stderr, ui.RenderDim("Using the API key from "+keySource))
 	}
 
 	spinner := ui.NewSpinner()

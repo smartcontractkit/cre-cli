@@ -368,3 +368,13 @@ func TestSet_PipedKeyUsedWhenEnvUnset(t *testing.T) {
 	h := handler(t, api, canaryKey+"\n", nil, false)
 	require.NoError(t, h.ExecuteSet(context.Background(), datadog.SetInputs{Site: "us1", Yes: true, NonInteractive: true, OutputFormat: "json"}))
 }
+
+func TestSet_JSONOutputIsValidWithPipedKey(t *testing.T) {
+	h := handler(t, &fakeAPI{}, canaryKey+"\n", nil, false)
+	out := captureStdout(t, func() {
+		require.NoError(t, h.ExecuteSet(context.Background(), datadog.SetInputs{Site: "us1", Yes: true, NonInteractive: true, OutputFormat: "json"}))
+	})
+	var v map[string]any
+	require.NoError(t, json.Unmarshal([]byte(out), &v), "stdout was: %q", out)
+	assert.Equal(t, "us1", v["site"])
+}
