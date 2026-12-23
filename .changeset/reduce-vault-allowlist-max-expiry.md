@@ -2,4 +2,4 @@
 "cre-cli": patch
 ---
 
-Lower the default and maximum `cre secrets --timeout` to 47h45m (previously 48h default, 168h maximum). WorkflowRegistry on CRE prod caps expiry at 48h relative to the block timestamp, so requesting the full 48h reverts with `InvalidExpiryTimestamp`.
+Lower the maximum `cre secrets --timeout` to 48h (previously 168h), matching WorkflowRegistry on CRE prod, and the default to 47h45m (previously 48h). The expiry is checked against the block timestamp, so requesting the full 48h can revert with `InvalidExpiryTimestamp`.

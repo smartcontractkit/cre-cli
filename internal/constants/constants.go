@@ -14,10 +14,10 @@ const (
 	MockKeystoneForwarderContractName = "MockKeystoneForwarder"
 
 	MaxSecretItemsPerPayload = 10
-	// WorkflowRegistry maxExpiryLen on CRE prod is 48h, checked against the block
-	// timestamp, which trails the local clock. Stay 15m under it to avoid reverts.
-	MaxVaultAllowlistDuration     time.Duration = 48*time.Hour - 15*time.Minute
-	DefaultVaultAllowlistDuration time.Duration = MaxVaultAllowlistDuration
+	// Matches WorkflowRegistry maxExpiryLen on CRE prod. It is checked against the
+	// block timestamp, which trails the local clock, so the default stays 15m under.
+	MaxVaultAllowlistDuration     time.Duration = 48 * time.Hour
+	DefaultVaultAllowlistDuration time.Duration = MaxVaultAllowlistDuration - 15*time.Minute
 
 	DefaultSethLogLevel = "error"
 
