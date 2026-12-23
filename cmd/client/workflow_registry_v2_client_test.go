@@ -1,9 +1,11 @@
 package client
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
@@ -14,6 +16,8 @@ import (
 	"github.com/stretchr/testify/mock"
 
 	"github.com/smartcontractkit/chainlink-testing-framework/seth"
+
+	"github.com/smartcontractkit/cre-cli/internal/constants"
 )
 
 type mockWorkflowRegistryV2Contract struct {
@@ -99,4 +103,57 @@ func TestCallContractMethodV2_ErrorWrapped(t *testing.T) {
 	})
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "boom")
+}
+
+func TestAllowlistRequest_Errors(t *testing.T) {
+	otherErr := errors.New("error type: SomethingElse, error values: []: execution reverted")
+
+	tests := []struct {
+		name        string
+		contractErr error
+		wantErr     error
+	}{
+		{
+			name:        "expiry revert is replaced with a readable message",
+			contractErr: errors.New("error type: InvalidExpiryTimestamp, error values: [[1 2 3] 1798164778 172800]: execution reverted"),
+			wantErr:     errAllowlistExpiryRejected,
+		},
+		{
+			name:        "other errors are returned unchanged",
+			contractErr: otherErr,
+			wantErr:     otherErr,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var logs bytes.Buffer
+			logger := zerolog.New(&logs).Level(zerolog.InfoLevel)
+
+			wrc := newTestWRC(t)
+			wrc.Logger = &logger
+			wrc.config.TxType = Raw
+			mc := new(mockWorkflowRegistryV2Contract)
+			wrc.Wr = mc
+
+			mc.On("AllowlistRequest", mock.Anything, mock.Anything, mock.Anything).
+				Return(nil, tc.contractErr).Once()
+
+			txOut, err := wrc.AllowlistRequest(context.Background(), [32]byte{1}, 48*time.Hour)
+
+			assert.Nil(t, txOut)
+			assert.Equal(t, tc.wantErr, err)
+			assert.Empty(t, logs.String(), "the error must not also be logged at default level")
+			mc.AssertExpectations(t)
+		})
+	}
+}
+
+func TestAllowlistExpiryRejectedMessage(t *testing.T) {
+	assert.Equal(t, "48h", formatTimeout(48*time.Hour))
+	assert.Equal(t, "47h45m", formatTimeout(48*time.Hour-15*time.Minute))
+
+	msg := errAllowlistExpiryRejected.Error()
+	assert.Contains(t, msg, "max "+formatTimeout(constants.MaxVaultAllowlistDuration))
+	assert.Contains(t, msg, "e.g. "+formatTimeout(constants.MaxVaultAllowlistDuration-time.Hour))
 }

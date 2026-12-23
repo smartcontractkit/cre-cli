@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"strings"
 	"time"
 
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
@@ -19,6 +20,21 @@ import (
 	cmdCommon "github.com/smartcontractkit/cre-cli/cmd/common"
 	"github.com/smartcontractkit/cre-cli/internal/constants"
 )
+
+var errAllowlistExpiryRejected = fmt.Errorf(
+	"the timeout is outside the on-chain limit (max %s). Retry with a shorter --timeout (e.g. %s)",
+	formatTimeout(constants.MaxVaultAllowlistDuration),
+	formatTimeout(constants.MaxVaultAllowlistDuration-time.Hour),
+)
+
+// formatTimeout drops the zero units from d.String(), e.g. "48h0m0s" becomes "48h".
+func formatTimeout(d time.Duration) string {
+	s := strings.TrimSuffix(d.String(), "0s")
+	if strings.HasSuffix(s, "h0m") {
+		return strings.TrimSuffix(s, "0m")
+	}
+	return s
+}
 
 type workflowRegistryV2Contract interface {
 	AllowlistRequest(opts *bind.TransactOpts, requestDigest [32]byte, expiryTimestamp uint32) (*types.Transaction, error)
@@ -788,10 +804,14 @@ func (wrc *WorkflowRegistryV2Client) AllowlistRequest(ctx context.Context, reque
 	}
 	txOut, err := wrc.executeTransactionByTxType(ctx, txFn, "AllowlistRequest", "RequestAllowlisted", requestDigest, duration)
 	if err != nil {
-		wrc.Logger.Error().
+		// The raw error is only useful for debugging; callers print the returned one.
+		wrc.Logger.Debug().
 			Str("contract", wrc.ContractAddress.Hex()).
 			Err(err).
 			Msg("Failed to call AllowlistRequest")
+		if strings.Contains(err.Error(), "InvalidExpiryTimestamp") {
+			return nil, errAllowlistExpiryRejected
+		}
 		return nil, err
 	}
 	wrc.Logger.Debug().
