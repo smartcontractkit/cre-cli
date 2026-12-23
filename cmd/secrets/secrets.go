@@ -28,8 +28,8 @@ func New(runtimeContext *runtime.Context) *cobra.Command {
 	secretsCmd.PersistentFlags().DurationVar(
 		&timeout,
 		"timeout",
-		constants.DefaultVaultAllowlistDuration, // default 2 days
-		"Timeout for secrets operations (e.g. 30m, 2h, 48h).",
+		constants.DefaultVaultAllowlistDuration,
+		"Timeout for secrets operations (e.g. 30m, 2h, 47h).",
 	)
 
 	secretsCmd.PersistentFlags().String("secrets-auth", "onchain", "Authentication mode: onchain uses a wallet key for secrets on the on-chain registry; browser uses account credentials for secrets on the private registry.")

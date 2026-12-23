@@ -13,9 +13,11 @@ const (
 	ReserveManagerContractName        = "ReserveManager"
 	MockKeystoneForwarderContractName = "MockKeystoneForwarder"
 
-	MaxSecretItemsPerPayload                    = 10
-	MaxVaultAllowlistDuration     time.Duration = 7 * 24 * time.Hour
-	DefaultVaultAllowlistDuration time.Duration = 2 * 24 * time.Hour // 2 days
+	MaxSecretItemsPerPayload = 10
+	// Matches WorkflowRegistry maxExpiryLen on CRE prod. It is checked against the
+	// block timestamp, which trails the local clock, so the default stays 15m under.
+	MaxVaultAllowlistDuration     time.Duration = 48 * time.Hour
+	DefaultVaultAllowlistDuration time.Duration = MaxVaultAllowlistDuration - 15*time.Minute
 
 	DefaultSethLogLevel = "error"
 

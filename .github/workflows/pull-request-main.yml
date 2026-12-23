@@ -12,6 +12,10 @@ env:
   # Ensure that a cached go version is used:
   # https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md#go
   GO_VERSION: 1.25.3
+  # TODO: remove once the cre-sdk-typescript fix is merged, a new TS SDK is
+  # released and the templates use it. Bun 1.5.0 refuses to overwrite a build's
+  # input file, which @chainlink/cre-sdk@1.25.0's compile script does.
+  BUN_OPTIONS: "--allow-overwrite"
 
 jobs:
   ci-lint:

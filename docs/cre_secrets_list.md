@@ -26,7 +26,7 @@ cre secrets list [optional flags]
   -E, --public-env string      Path to .env.public file which contains shared, non-sensitive build config
       --secrets-auth string    Authentication mode: onchain uses a wallet key for secrets on the on-chain registry; browser uses account credentials for secrets on the private registry. (default "onchain")
   -T, --target string          Use target settings from YAML config
-      --timeout duration       Timeout for secrets operations (e.g. 30m, 2h, 48h). (default 48h0m0s)
+      --timeout duration       Timeout for secrets operations (e.g. 30m, 2h, 47h). (default 47h45m0s)
   -v, --verbose                Run command in VERBOSE mode
 ```
 
