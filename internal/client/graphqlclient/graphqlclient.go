@@ -233,8 +233,15 @@ func (c *Client) refreshIfExpiring(ctx context.Context) error {
 // Matches patterns like: Authorization:[Bearer xxx] or Authorization:[Apikey xxx]
 var sensitiveHeaderPattern = regexp.MustCompile(`(Authorization:\[)[^\]]+(\])`)
 
-// redactSensitiveHeaders redacts sensitive header values from log messages
-// to prevent auth tokens from being leaked in debug logs
+var sensitiveVariablePatterns = []*regexp.Regexp{
+	regexp.MustCompile(`(apiKey:)[^\s\]]+`),
+	regexp.MustCompile(`("apiKey"\s*:\s*")[^"]*(")`),
+}
+
+// redactSensitiveHeaders redacts auth headers and apiKey variables from log messages.
 func redactSensitiveHeaders(s string) string {
-	return sensitiveHeaderPattern.ReplaceAllString(s, "${1}[REDACTED]${2}")
+	s = sensitiveHeaderPattern.ReplaceAllString(s, "${1}[REDACTED]${2}")
+	s = sensitiveVariablePatterns[0].ReplaceAllString(s, "${1}[REDACTED]")
+	s = sensitiveVariablePatterns[1].ReplaceAllString(s, "${1}[REDACTED]${2}")
+	return s
 }

@@ -45,6 +45,16 @@ func TestRedactSensitiveHeaders(t *testing.T) {
 			expected: ">> variables: map[email:test@example.com]",
 		},
 		{
+			name:     "redacts apiKey in variables (map form)",
+			input:    ">> variables: map[input:map[apiKey:0123456789abcdef0123456789abcdef enabled:true site:us1]]",
+			expected: ">> variables: map[input:map[apiKey:[REDACTED] enabled:true site:us1]]",
+		},
+		{
+			name:     "redacts apiKey in variables (JSON form)",
+			input:    `>> variables: {"input":{"apiKey":"0123456789abcdef0123456789abcdef","site":"us1"}}`,
+			expected: `>> variables: {"input":{"apiKey":"[REDACTED]","site":"us1"}}`,
+		},
+		{
 			name:     "redacts short token",
 			input:    ">> headers: map[Authorization:[Bearer abc]]",
 			expected: ">> headers: map[Authorization:[[REDACTED]]]",
