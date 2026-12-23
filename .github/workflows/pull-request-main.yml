@@ -12,6 +12,10 @@ env:
   # Ensure that a cached go version is used:
   # https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md#go
   GO_VERSION: 1.25.3
+  # TODO: remove once the cre-sdk-typescript fix is merged, a new TS SDK is
+  # released and the templates use it. Bun 1.5.0 refuses to overwrite a build's
+  # input file, which @chainlink/cre-sdk@1.25.0's compile script does.
+  BUN_OPTIONS: "--allow-overwrite"
 
 jobs:
   ci-lint:
@@ -63,10 +67,7 @@ jobs:
     steps:
       - name: Install Bun
         run: |
-          # Pin Bun: 1.5.0 rejects `bun build --outfile=<input file>` ("Refusing
-          # to overwrite input file"), which breaks @chainlink/cre-sdk@1.25.0's
-          # compile script. Bump once the SDK ships a fix.
-          curl -fsSL https://bun.sh/install | bash -s "bun-v1.4.5"
+          curl -fsSL https://bun.sh/install | bash
           echo "$HOME/.bun/bin" >> "$GITHUB_PATH"
 
       - name: ci-test
@@ -98,10 +99,7 @@ jobs:
       - name: Install Bun (Linux)
         if: runner.os == 'Linux'
         run: |
-          # Pin Bun: 1.5.0 rejects `bun build --outfile=<input file>` ("Refusing
-          # to overwrite input file"), which breaks @chainlink/cre-sdk@1.25.0's
-          # compile script. Bump once the SDK ships a fix.
-          curl -fsSL https://bun.sh/install | bash -s "bun-v1.4.5"
+          curl -fsSL https://bun.sh/install | bash
           # ensure Bun is on PATH for later steps
           echo "$HOME/.bun/bin" >> "$GITHUB_PATH"
 
@@ -110,10 +108,8 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          # Install Bun using official Windows installer. Pinned for the same
-          # reason as the Linux steps: 1.5.0 breaks @chainlink/cre-sdk@1.25.0's
-          # in-place `bun build`.
-          powershell -c "& ([scriptblock]::Create((irm bun.sh/install.ps1))) -Version 1.4.5"
+          # Install Bun using official Windows installer
+          powershell -c "irm bun.sh/install.ps1 | iex"
           # ensure Bun is on PATH for later steps
           $bunBin = Join-Path $env:USERPROFILE ".bun\bin"
           $bunBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
