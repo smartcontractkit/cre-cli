@@ -19,6 +19,7 @@ import (
 
 	cmdCommon "github.com/smartcontractkit/cre-cli/cmd/common"
 	"github.com/smartcontractkit/cre-cli/internal/constants"
+	"github.com/smartcontractkit/cre-cli/internal/quota"
 )
 
 var errAllowlistExpiryRejected = fmt.Errorf(
@@ -630,7 +631,11 @@ func (wrc *WorkflowRegistryV2Client) CheckUserDonLimit(
 	}
 
 	if currentActive+pending > maxAllowed {
-		return fmt.Errorf("workflow limit reached for DON %s: %d/%d active workflows", donFamily, currentActive, maxAllowed)
+		return &quota.LimitReachedError{
+			DonFamily: donFamily,
+			Current:   currentActive,
+			Limit:     maxAllowed,
+		}
 	}
 
 	return nil

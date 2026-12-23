@@ -30,6 +30,7 @@ func render(snapshot quota.Snapshot, view View, opts Options, warnings []string)
 	for _, warning := range warnings {
 		ui.Warning("Some quotas could not be read: " + warning)
 	}
+	ui.Dim(quota.IncreaseHint)
 }
 
 func printSummary(snapshot quota.Snapshot) {
