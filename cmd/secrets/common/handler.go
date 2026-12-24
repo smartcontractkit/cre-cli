@@ -699,11 +699,14 @@ func (h *Handler) ParseVaultGatewayResponse(method, requestID string, respBody [
 
 	// JSON-RPC error?
 	if rpcResp.Error != nil {
+		if err := h.verifyVaultGatewayErrorResponse(h.execCtx, &rpcResp, method, requestID); err != nil {
+			return err
+		}
 		b, _ := json.Marshal(rpcResp.Error)
 		return fmt.Errorf("gateway returned JSON-RPC error: %s", string(b))
 	}
 
-	if err := h.verifyVaultGatewayResponse(h.execCtx, &rpcResp, requestID); err != nil {
+	if err := h.verifyVaultGatewayResponse(h.execCtx, &rpcResp, method, requestID); err != nil {
 		return err
 	}
 
