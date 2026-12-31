@@ -18,6 +18,7 @@ import (
 	"github.com/smartcontractkit/cre-cli/cmd/client"
 	"github.com/smartcontractkit/cre-cli/cmd/creinit"
 	executioncmd "github.com/smartcontractkit/cre-cli/cmd/execution"
+	"github.com/smartcontractkit/cre-cli/cmd/exporter"
 	generatebindings "github.com/smartcontractkit/cre-cli/cmd/generate-bindings"
 	"github.com/smartcontractkit/cre-cli/cmd/login"
 	"github.com/smartcontractkit/cre-cli/cmd/logout"
@@ -500,6 +501,7 @@ func newRootCommand() *cobra.Command {
 	secretsCmd := secrets.New(runtimeContext)
 	workflowCmd := workflow.New(runtimeContext)
 	executionCmd := executioncmd.New(runtimeContext)
+	exporterCmd := exporter.New(runtimeContext)
 	versionCmd := version.New(runtimeContext)
 	loginCmd := login.New(runtimeContext)
 	logoutCmd := logout.New(runtimeContext)
@@ -515,6 +517,7 @@ func newRootCommand() *cobra.Command {
 	secretsCmd.RunE = helpRunE
 	workflowCmd.RunE = helpRunE
 	executionCmd.RunE = helpRunE
+	exporterCmd.RunE = helpRunE
 	accountCmd.RunE = helpRunE
 	templatesCmd.RunE = helpRunE
 
@@ -551,6 +554,7 @@ func newRootCommand() *cobra.Command {
 		secretsCmd,
 		workflowCmd,
 		executionCmd,
+		exporterCmd,
 		registryCmd,
 		quotasCmd,
 		genBindingsCmd,
@@ -592,6 +596,12 @@ func isLoadSettings(cmd *cobra.Command) bool {
 		"cre execution status":          {},
 		"cre execution events":          {},
 		"cre execution logs":            {},
+		"cre exporter":                  {},
+		"cre exporter datadog":          {},
+		"cre exporter datadog get":      {},
+		"cre exporter datadog set":      {},
+		"cre exporter datadog enable":   {},
+		"cre exporter datadog disable":  {},
 		"cre account":                   {},
 		"cre secrets":                   {},
 		"cre templates":                 {},
@@ -629,6 +639,8 @@ var LoginExemptCommands = map[string]struct{}{
 	"cre update":                   {},
 	"cre workflow":                 {},
 	"cre execution":                {},
+	"cre exporter":                 {},
+	"cre exporter datadog":         {},
 	"cre workflow limits":          {},
 	"cre workflow limits export":   {},
 	"cre account":                  {},
@@ -724,6 +736,8 @@ func shouldShowSpinner(cmd *cobra.Command) bool {
 		"cre update":                 {},
 		"cre workflow":               {}, // Just shows help
 		"cre execution":              {}, // Just shows help
+		"cre exporter":               {}, // Just shows help
+		"cre exporter datadog":       {}, // Just shows help
 		"cre workflow limits":        {}, // Just shows help
 		"cre workflow limits export": {}, // Static data, no project needed
 		"cre account":                {}, // Just shows help

@@ -148,6 +148,36 @@ func Input(title string, opts ...InputOption) (string, error) {
 	return result, nil
 }
 
+// SecretInput prompts for a value without echoing it.
+func SecretInput(title string, opts ...InputOption) (string, error) {
+	cfg := inputConfig{}
+	for _, o := range opts {
+		o(&cfg)
+	}
+
+	var result string
+	input := huh.NewInput().
+		Title(title).
+		EchoMode(huh.EchoModePassword).
+		Value(&result)
+
+	if cfg.description != "" {
+		input = input.Description(cfg.description)
+	}
+	if cfg.validate != nil {
+		input = input.Validate(cfg.validate)
+	}
+
+	form := huh.NewForm(
+		huh.NewGroup(input),
+	).WithTheme(ChainlinkTheme())
+
+	if err := form.Run(); err != nil {
+		return "", err
+	}
+	return result, nil
+}
+
 // --- Select ---
 
 // SelectOption represents a single option in a Select prompt.
