@@ -6,6 +6,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/smartcontractkit/cre-cli/internal/client/graphqlclient"
+	"github.com/smartcontractkit/cre-cli/internal/quota"
 	"github.com/smartcontractkit/cre-cli/internal/runtime"
 	"github.com/smartcontractkit/cre-cli/internal/workflowresolve"
 )
@@ -21,7 +22,9 @@ func New(runtimeContext *runtime.Context) *cobra.Command {
 The default view covers organization, registry, and workflow-owner quotas. Use a
 subcommand to show one scope.
 
-Run ` + "`cre registry list`" + ` to see the registry IDs.`,
+Run ` + "`cre registry list`" + ` to see the registry IDs.
+
+To request a higher limit, see ` + quota.ServiceQuotasURL + `.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return execute(cmd, runtimeContext, flags, ViewSummary, Options{})
