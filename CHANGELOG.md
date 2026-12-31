@@ -1,5 +1,11 @@
 # cre-cli
 
+## 1.40.1
+
+### Patch Changes
+
+- [#667](https://github.com/smartcontractkit/cre-cli/pull/667) [`8c66889`](https://github.com/smartcontractkit/cre-cli/commit/8c66889fcd2192daad4da9c067dd25d518194089) Thanks [@ibrajer](https://github.com/ibrajer)! - Lower the maximum `cre secrets --timeout` to 48h (previously 168h), matching WorkflowRegistry on CRE prod, and the default to 47h45m (previously 48h). The expiry is checked against the block timestamp, so requesting the full 48h can revert with `InvalidExpiryTimestamp`; that revert now shows a readable error instead of the raw revert data.
+
 ## 1.40.0
 
 ### Minor Changes
