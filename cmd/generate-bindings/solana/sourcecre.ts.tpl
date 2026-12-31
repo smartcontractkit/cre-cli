@@ -1,3 +1,6 @@
+{{- define "structCodecField" -}}
+['{{.Name}}', {{.CodecExpr}}]
+{{- end -}}
 // Code generated — DO NOT EDIT.
 {{- if .CodecImports}}
 import {
@@ -69,6 +72,22 @@ const expectDiscriminator = (label: string, expected: Uint8Array, data: Uint8Arr
 {{- end}}
 {{range .Types}}
 {{- if .IsEnum}}
+{{- if .IsDataEnum}}
+export type {{.Name}} =
+{{- range .Variants}}
+  | { __kind: '{{.Name}}'{{range .Fields}}; {{.Name}}: {{.TSType}}{{end}} }
+{{- end}}
+
+export const {{.CodecConst}} = getDiscriminatedUnionCodec([
+{{- range .Variants}}
+  ['{{.Name}}', {{if .Fields}}getStructCodec([
+{{- range .Fields}}
+    {{template "structCodecField" .}},
+{{- end}}
+  ]){{else}}getUnitCodec(){{end}}],
+{{- end}}
+])
+{{- else}}
 export enum {{.Name}} {
 {{- range $i, $v := .Variants}}
   {{$v.Name}} = {{$i}},
@@ -76,6 +95,7 @@ export enum {{.Name}} {
 }
 
 export const {{.CodecConst}} = getEnumCodec({{.Name}})
+{{- end}}
 {{- else}}
 {{- if .Fields}}
 export type {{.Name}} = {
@@ -86,7 +106,7 @@ export type {{.Name}} = {
 
 export const {{.CodecConst}} = getStructCodec([
 {{- range .Fields}}
-  ['{{.Name}}', {{.CodecExpr}}],
+  {{template "structCodecField" .}},
 {{- end}}
 ])
 {{- else}}

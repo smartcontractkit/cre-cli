@@ -33,12 +33,37 @@
       }
     },
     {
+      "name": "Answer",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {"name": "Void"},
+          {"name": "Outcome", "fields": ["u8", {"vec": {"defined": {"name": "Inner"}}}]},
+          {"name": "Named", "fields": [
+            {"name": "__kind", "type": "u16"},
+            {"name": "inner_value", "type": {"defined": {"name": "Inner"}}},
+            {"name": "default", "type": "u8"}
+          ]}
+        ]
+      }
+    },
+    {
       "name": "Inner",
       "type": {
         "kind": "struct",
         "fields": [
           {"name": "id", "type": "u32"},
           {"name": "label", "type": "string"}
+        ]
+      }
+    },
+    {
+      "name": "Question",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {"name": "answer", "type": {"option": {"defined": {"name": "Answer"}}}},
+          {"name": "after", "type": "u8"}
         ]
       }
     },
