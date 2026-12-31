@@ -2,16 +2,13 @@ package simulate
 
 import (
 	"context"
+	"fmt"
 
-	"github.com/ethereum/go-ethereum/common"
-
+	consensusservice "github.com/smartcontractkit/capabilities/internalcapabilities/consensus/service"
 	cronservice "github.com/smartcontractkit/capabilities/scheduler/cron/service"
-	corekeys "github.com/smartcontractkit/chainlink-common/keystore/corekeys"
-	"github.com/smartcontractkit/chainlink-common/keystore/corekeys/ocr2key"
 	capreg "github.com/smartcontractkit/chainlink-common/pkg/capabilities/registry"
 	confhttpserver "github.com/smartcontractkit/chainlink-common/pkg/capabilities/v2/actions/confidentialhttp/server"
 	httpserver "github.com/smartcontractkit/chainlink-common/pkg/capabilities/v2/actions/http/server"
-	consensusserver "github.com/smartcontractkit/chainlink-common/pkg/capabilities/v2/consensus/server"
 	httptrigger "github.com/smartcontractkit/chainlink-common/pkg/capabilities/v2/triggers/http/server"
 	"github.com/smartcontractkit/chainlink-common/pkg/config"
 	"github.com/smartcontractkit/chainlink-common/pkg/logger"
@@ -62,29 +59,15 @@ func (m *ManualTriggers) Close() error {
 	return m.ManualHTTPTrigger.Close()
 }
 
-// NewFakeActionCapabilities builds faked capabilities, then registers them with the capability registry.
-func NewFakeActionCapabilities(ctx context.Context, lggr logger.Logger, registry *capreg.Registry, secretsPath string, limits *SimulationLimits) ([]services.Service, error) {
+// NewActionCapabilities registers the chain-agnostic action capabilities with the capability registry. Consensus
+// comes from the capabilities repo and runs for real over an in-process DON; the rest are fakes.
+func NewActionCapabilities(ctx context.Context, lggr logger.Logger, registry *capreg.Registry, repoCaps *Capabilities, secretsPath string, limits *SimulationLimits) ([]services.Service, error) {
 	caps := make([]services.Service, 0)
 
-	// Consensus
-	// generate deterministic signers - need to be configured on the Forwarder contract
-	nSigners := 4
-	signers := []ocr2key.KeyBundle{}
-	for i := 0; i < nSigners; i++ {
-		signer := ocr2key.MustNewInsecure(fakes.SeedForKeys(), corekeys.EVM)
-		lggr.Infow("Generated new consensus signer", "address", common.BytesToAddress(signer.PublicKey()))
-		signers = append(signers, signer)
+	// Consensus. Its services are tracked on repoCaps, so there is nothing to start or close here.
+	if err := repoCaps.Add(ctx, registry, consensusservice.New); err != nil {
+		return nil, fmt.Errorf("failed to create consensus capability: %w", err)
 	}
-	fakeConsensusNoDAG := fakes.NewFakeConsensusNoDAG(signers, lggr)
-	var consensusCap consensusserver.ConsensusCapability = fakeConsensusNoDAG
-	if limits != nil {
-		consensusCap = NewLimitedConsensusNoDAG(fakeConsensusNoDAG, limits)
-	}
-	fakeConsensusServer := consensusserver.NewConsensusServer(consensusCap)
-	if err := registry.Add(ctx, migration.Wrap(fakeConsensusServer)); err != nil {
-		return nil, err
-	}
-	caps = append(caps, fakeConsensusServer)
 
 	// HTTP Action
 	httpAction := fakes.NewDirectHTTPAction(lggr)

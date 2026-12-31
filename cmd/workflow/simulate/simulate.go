@@ -566,7 +566,7 @@ func run(
 
 		// Register chain-agnostic action capabilities (consensus, HTTP, confidential HTTP)
 		computeLggr := lggr.Named("ActionsCapabilities")
-		computeCaps, err := NewFakeActionCapabilities(ctx, computeLggr, registry, inputs.SecretsPath, simLimits)
+		computeCaps, err := NewActionCapabilities(ctx, computeLggr, registry, caps, inputs.SecretsPath, simLimits)
 		if err != nil {
 			setLifecycleErr(fmt.Errorf("failed to create compute capabilities: %w", err))
 			return registry, srvcs
